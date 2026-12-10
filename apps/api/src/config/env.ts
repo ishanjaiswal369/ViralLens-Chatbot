@@ -13,6 +13,12 @@ const envSchema = z.object({
   S3_BUCKET: z.string().optional(),
   S3_ENDPOINT: z.string().optional(),
   AWS_REGION: z.string().default('ap-south-1'),
+  LLM_PROVIDER: z.enum(['groq', 'ollama']).default('groq'),
+  GROQ_API_KEY: z.string().optional(),
+  GROQ_MODEL: z.string().default('openai/gpt-oss-120b'),
+  OLLAMA_URL: z.url().default('http://localhost:11434'),
+  OLLAMA_MODEL: z.string().default('llama3.1:8b'),
+  MODEL_CACHE_DIR: z.string().default('.model-cache'),
 });
 
 export type Env = z.infer<typeof envSchema>;

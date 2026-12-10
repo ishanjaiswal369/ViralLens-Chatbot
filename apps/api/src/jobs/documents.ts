@@ -5,6 +5,7 @@ import { Redis } from 'ioredis';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { redis } from '../config/redis.js';
+import { processVersion } from '../services/ingestionService.js';
 
 const queue = new Queue('documents', {
   connection: redis,
@@ -26,12 +27,13 @@ export function startDocumentWorker() {
   const worker = new Worker(
     'documents',
     async (job) => {
-      // document processing is added in Phase 3
-      logger.info({ jobId: job.id }, 'Job received');
+      await processVersion(job.data.versionId);
+      logger.info({ versionId: job.data.versionId }, 'Version processed');
     },
     { connection },
   );
 
   worker.on('ready', () => logger.info('Worker ready'));
+  worker.on('failed', (job, error) => logger.error({ err: error, jobId: job?.id }, 'Job failed'));
   worker.on('error', (error) => logger.error({ err: error }, 'Worker error'));
 }
