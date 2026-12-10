@@ -1,6 +1,8 @@
 import { Request, Response } from 'express';
+import { z } from 'zod';
 import * as chatService from '../../services/chatService.js';
-import { chatRequest } from '../requests/chatRequests.js';
+
+const chatRequest = z.object({ question: z.string().trim().min(1).max(1000) });
 
 // Streams the answer with "Server-Sent Events":
 // many "token" events, then one "done" event with the final answer and sources.

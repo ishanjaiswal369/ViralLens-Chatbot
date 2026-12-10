@@ -1,8 +1,13 @@
 import { CookieOptions, Request, Response } from 'express';
+import { z } from 'zod';
 import { env } from '../../config/env.js';
 import { User } from '../../models/User.js';
 import * as authService from '../../services/authService.js';
-import { loginRequest, registerRequest } from '../requests/authRequests.js';
+
+// rules for the request body (like Laravel's validation)
+const email = z.string().trim().toLowerCase().pipe(z.email());
+const registerRequest = z.object({ email, password: z.string().min(8).max(100) });
+const loginRequest = z.object({ email, password: z.string().min(1).max(100) });
 
 const cookie: CookieOptions = {
   httpOnly: true, // JavaScript in the browser cannot read it

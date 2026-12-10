@@ -122,16 +122,15 @@ the version is marked `failed` and the old version stays active.
 
 **Where things are** (`apps/api/src`):
 
-| Folder          | What is inside                                  |
-| --------------- | ----------------------------------------------- |
-| `routes/`       | All URLs                                        |
-| `http/`         | Controllers, request rules, middleware, errors  |
-| `services/`     | The actual logic (upload, processing, chat)     |
-| `repositories/` | Database queries                                |
-| `models/`       | One class per table, with its relationships     |
-| `providers/`    | Outside things: storage, models, language model |
-| `jobs/`         | Background queue and worker                     |
-| `database/`     | Connection and migrations                       |
+| Folder       | What is inside                                   |
+| ------------ | ------------------------------------------------ |
+| `routes/`    | All URLs                                         |
+| `http/`      | Controllers (with their input rules), middleware |
+| `services/`  | The actual logic and its database queries        |
+| `models/`    | One class per table, with its relationships      |
+| `providers/` | Outside things: storage, models, language model  |
+| `jobs/`      | Background queue and worker                      |
+| `database/`  | Connection and migrations                        |
 
 ## Other settings
 

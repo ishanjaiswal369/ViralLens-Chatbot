@@ -4,7 +4,7 @@ import { AppError } from '../http/errors.js';
 import { Chunk } from '../models/Chunk.js';
 import { Document } from '../models/Document.js';
 import { DocumentVersion } from '../models/DocumentVersion.js';
-import { embed } from '../providers/embeddings.js';
+import { embed } from '../providers/models.js';
 import { askLLM } from '../providers/llm.js';
 import { storage } from '../providers/storage.js';
 import { chunkPages } from './chunker.js';

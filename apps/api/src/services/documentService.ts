@@ -1,17 +1,31 @@
+// Uploading, listing and deleting documents.
+// Every query filters by userId, so users never see each other's documents.
+import { isUtf8 } from 'node:buffer';
 import { createHash, randomUUID } from 'node:crypto';
+import path from 'node:path';
+import { fileTypeFromBuffer } from 'file-type';
 import { UniqueViolationError } from 'objection';
 import { AppError } from '../http/errors.js';
 import { addDocumentJob } from '../jobs/documents.js';
+import { Document } from '../models/Document.js';
+import { DocumentVersion } from '../models/DocumentVersion.js';
 import { storage } from '../providers/storage.js';
-import * as documents from '../repositories/documentRepository.js';
-import { detectMimeType } from './fileType.js';
+
+function userDocuments(userId: string) {
+  return Document.query()
+    .where('user_id', userId)
+    .withGraphFetched('versions')
+    .modifyGraph('versions', (query) => {
+      query.orderBy('version_no', 'desc'); // newest first
+    });
+}
 
 export function list(userId: string) {
-  return documents.listForUser(userId);
+  return userDocuments(userId).orderBy('created_at', 'desc');
 }
 
 export async function get(userId: string, id: string) {
-  const document = await documents.findForUser(userId, id);
+  const document = await userDocuments(userId).findById(id);
   // another user's document also gives 404, so nobody learns that it exists
   if (!document) throw new AppError(404, 'Document not found');
   return document;
@@ -22,7 +36,15 @@ export async function upload(userId: string, file: Express.Multer.File) {
   const version = await saveFile(userId, documentId, 1, file);
 
   try {
-    await documents.create(userId, documentId, file.originalname, version);
+    // saves the document and its first version together, or nothing at all
+    await Document.transaction(async (trx) => {
+      await Document.query(trx).insert({
+        id: documentId,
+        user_id: userId,
+        title: file.originalname,
+      });
+      await DocumentVersion.query(trx).insert(version);
+    });
   } catch (error) {
     await storage.delete(version.storage_path); // do not leave an unused file behind
     throw error;
@@ -37,12 +59,12 @@ export async function uploadNewVersion(
   documentId: string,
   file: Express.Multer.File,
 ) {
-  const document = await get(userId, documentId);
+  const document = await get(userId, documentId); // 404 if it is not yours
   const nextNumber = document.versions![0]!.version_no + 1; // newest is first
   const version = await saveFile(userId, documentId, nextNumber, file);
 
   try {
-    await documents.addVersion(documentId, version);
+    await DocumentVersion.query().insert(version);
   } catch (error) {
     await storage.delete(version.storage_path);
     // two uploads at the same time got the same number
@@ -58,7 +80,8 @@ export async function uploadNewVersion(
 
 export async function remove(userId: string, documentId: string) {
   await get(userId, documentId); // 404 if it is not yours
-  await documents.remove(userId, documentId);
+  // the database also deletes its versions, chunks and message sources
+  await Document.query().delete().where({ id: documentId, user_id: userId });
   await storage.delete(`${userId}/${documentId}`);
 }
 
@@ -68,7 +91,7 @@ async function saveFile(
   documentId: string,
   versionNumber: number,
   file: Express.Multer.File,
-): Promise<documents.NewVersion> {
+) {
   const mimeType = await detectMimeType(file.buffer, file.originalname);
   if (!mimeType) throw new AppError(415, 'Only PDF, DOCX, TXT and MD files are allowed');
 
@@ -79,6 +102,7 @@ async function saveFile(
 
   return {
     id,
+    document_id: documentId,
     version_no: versionNumber,
     mime_type: mimeType,
     sha256: createHash('sha256').update(file.buffer).digest('hex'),
@@ -86,10 +110,33 @@ async function saveFile(
   };
 }
 
+// Finds the real type of a file by looking inside it, not by trusting its name.
+// Returns undefined if we do not accept the file.
+async function detectMimeType(data: Buffer, fileName: string) {
+  const found = await fileTypeFromBuffer(data);
+  if (found) {
+    const allowed = [
+      'application/pdf',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document', // .docx
+    ];
+    return allowed.includes(found.mime) ? found.mime : undefined;
+  }
+
+  // text files have no signature: check the name AND that the content is really text
+  const extension = path.extname(fileName).toLowerCase();
+  const isText = isUtf8(data) && !data.includes(0);
+  if (isText && extension === '.txt') return 'text/plain';
+  if (isText && extension === '.md') return 'text/markdown';
+
+  return undefined;
+}
+
 async function queueVersion(versionId: string) {
   try {
     await addDocumentJob(versionId);
   } catch {
-    await documents.markVersionFailed(versionId, 'Could not queue for processing');
+    await DocumentVersion.query()
+      .findById(versionId)
+      .patch({ status: 'failed', error: 'Could not queue for processing' });
   }
 }

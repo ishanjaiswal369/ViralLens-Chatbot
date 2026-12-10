@@ -17,7 +17,7 @@ vi.hoisted(() => {
 });
 
 // fake models: tests must not download anything or call the internet
-vi.mock('../src/providers/embeddings.js', () => ({
+vi.mock('../src/providers/models.js', () => ({
   embed: async (texts: string[]) => texts.map(() => new Array(768).fill(0.1)),
 }));
 vi.mock('../src/providers/llm.js', () => ({ askLLM: vi.fn(async () => 'A short summary') }));

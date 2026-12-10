@@ -17,11 +17,9 @@ vi.hoisted(() => {
 });
 
 // fake models: tests must not download anything or call the internet
-vi.mock('../src/providers/embeddings.js', () => ({
+vi.mock('../src/providers/models.js', () => ({
   embed: async (texts: string[]) => texts.map(() => new Array(768).fill(0.1)),
-}));
-// "relevant" means: the question and the text share a longer word
-vi.mock('../src/providers/reranker.js', () => ({
+  // "relevant" means: the question and the text share a longer word
   rerank: async (question: string, texts: string[]) => {
     const words = question.toLowerCase().match(/[a-z]{5,}/g) ?? [];
     return texts.map((text) => (words.some((w) => text.toLowerCase().includes(w)) ? 0.9 : 0));

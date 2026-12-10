@@ -1,60 +1,52 @@
 // Talks to the language model. LLM_PROVIDER in .env picks Groq (online) or
-// Ollama (on your machine). Both understand the same request format.
+// Ollama (on your machine). Both work with the "openai" library.
+import OpenAI from 'openai';
 import { env } from '../config/env.js';
 
-async function request(instructions: string, question: string, stream: boolean) {
-  const useOllama = env.LLM_PROVIDER === 'ollama';
-  if (!useOllama && !env.GROQ_API_KEY) throw new Error('GROQ_API_KEY is not set');
+function connect() {
+  if (env.LLM_PROVIDER === 'ollama') {
+    const client = new OpenAI({ baseURL: `${env.OLLAMA_URL}/v1`, apiKey: 'not-needed' });
+    return { client, model: env.OLLAMA_MODEL };
+  }
 
-  const url = useOllama ? `${env.OLLAMA_URL}/v1` : 'https://api.groq.com/openai/v1';
-  const response = await fetch(`${url}/chat/completions`, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      ...(useOllama ? {} : { authorization: `Bearer ${env.GROQ_API_KEY}` }),
-    },
-    body: JSON.stringify({
-      model: useOllama ? env.OLLAMA_MODEL : env.GROQ_MODEL,
-      temperature: 0,
-      stream,
-      messages: [
-        { role: 'system', content: instructions },
-        { role: 'user', content: question },
-      ],
-    }),
-    signal: AbortSignal.timeout(60_000),
+  if (!env.GROQ_API_KEY) throw new Error('GROQ_API_KEY is not set');
+  const client = new OpenAI({
+    baseURL: 'https://api.groq.com/openai/v1',
+    apiKey: env.GROQ_API_KEY,
   });
+  return { client, model: env.GROQ_MODEL };
+}
 
-  if (!response.ok) throw new Error(`LLM request failed with status ${response.status}`);
-  return response;
+function messages(instructions: string, question: string) {
+  return [
+    { role: 'system' as const, content: instructions },
+    { role: 'user' as const, content: question },
+  ];
 }
 
 // the whole answer at once
 export async function askLLM(instructions: string, question: string) {
-  const response = await request(instructions, question, false);
-  const data = (await response.json()) as { choices: { message: { content: string } }[] };
-  return data.choices[0]!.message.content.trim();
+  const { client, model } = connect();
+  const response = await client.chat.completions.create(
+    { model, temperature: 0, messages: messages(instructions, question) },
+    { signal: AbortSignal.timeout(60_000) },
+  );
+  return response.choices[0]!.message.content!.trim();
 }
 
 // the answer in small pieces, while the model is still writing it
 export async function* streamLLM(instructions: string, question: string) {
-  const response = await request(instructions, question, true);
-  const decoder = new TextDecoder();
-  let unfinished = '';
+  const { client, model } = connect();
+  const signal = AbortSignal.timeout(60_000);
+  const stream = await client.chat.completions.create(
+    { model, temperature: 0, messages: messages(instructions, question), stream: true },
+    { signal },
+  );
 
-  for await (const bytes of response.body!) {
-    const lines = (unfinished + decoder.decode(bytes, { stream: true })).split('\n');
-    unfinished = lines.pop()!; // the last line may not be complete yet
-
-    for (const line of lines) {
-      if (!line.startsWith('data: ')) continue;
-      const data = line.slice('data: '.length).trim();
-      if (data === '[DONE]') continue;
-
-      const json = JSON.parse(data);
-      if (json.error) throw new Error('The language model stopped with an error');
-      const text: string | undefined = json.choices?.[0]?.delta?.content;
-      if (text) yield text;
-    }
+  for await (const part of stream) {
+    const text = part.choices[0]?.delta?.content;
+    if (text) yield text;
   }
+  // on timeout the library just stops: make that an error, not a half answer
+  signal.throwIfAborted();
 }

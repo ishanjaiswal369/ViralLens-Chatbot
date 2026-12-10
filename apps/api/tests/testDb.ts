@@ -2,7 +2,6 @@
 // The test file first points DATABASE_URL at a database named test_something.
 import knex from 'knex';
 import { db } from '../src/database/db.js';
-import { migrationConfig } from '../src/database/migrator.js';
 
 async function runOnServer(statement: (name: string) => string) {
   const url = new URL(process.env.DATABASE_URL!);
@@ -19,7 +18,7 @@ async function runOnServer(statement: (name: string) => string) {
 export async function createTestDb() {
   await runOnServer((name) => `DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
   await runOnServer((name) => `CREATE DATABASE ${name}`);
-  await db.migrate.latest(migrationConfig);
+  await db.migrate.latest();
 }
 
 export async function dropTestDb() {
