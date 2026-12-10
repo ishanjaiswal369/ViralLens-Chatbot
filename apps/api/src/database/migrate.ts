@@ -1,18 +1,14 @@
 // Run with: pnpm migrate   or   pnpm migrate:down
 import { loadEnv } from '../config/env.js';
 import { createDb } from './db.js';
-import { createMigrator } from './migrator.js';
+import { migrationConfig } from './migrator.js';
 
 const db = createDb(loadEnv().DATABASE_URL);
-const migrator = createMigrator(db);
 
-const isDown = process.argv[2] === 'down';
-const { error, results } = isDown ? await migrator.migrateDown() : await migrator.migrateToLatest();
+const [, done] =
+  process.argv[2] === 'down'
+    ? await db.migrate.down(migrationConfig)
+    : await db.migrate.latest(migrationConfig);
 
-console.log(results);
+console.log('Migrated:', done);
 await db.destroy();
-
-if (error) {
-  console.error(error);
-  process.exit(1);
-}

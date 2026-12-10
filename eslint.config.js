@@ -7,6 +7,6 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   prettier,
-  // Kysely migrations are written with "any"
+  // allow "any" to keep code simple
   { rules: { '@typescript-eslint/no-explicit-any': 'off' } },
 );

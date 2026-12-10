@@ -2,19 +2,18 @@
 // then any class can ask for it by name in its constructor.
 import { asClass, asFunction, asValue, createContainer, InjectionMode } from 'awilix';
 import { Redis } from 'ioredis';
-import { Kysely } from 'kysely';
+import { Knex } from 'knex';
 import { Logger } from 'pino';
 import { Env } from './config/env.js';
 import { createLogger } from './config/logger.js';
 import { createRedis } from './config/redis.js';
 import { createDb } from './database/db.js';
-import { Database } from './database/types.js';
 import { HealthService } from './services/healthService.js';
 
 export interface Cradle {
   env: Env;
   logger: Logger;
-  db: Kysely<Database>;
+  db: Knex;
   redis: Redis;
   healthService: HealthService;
 }

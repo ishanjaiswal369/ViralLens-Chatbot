@@ -1,8 +1,17 @@
-import { Kysely, PostgresDialect } from 'kysely';
-import pg from 'pg';
-import { Database } from './types.js';
+import knex from 'knex';
+import { Model } from 'objection';
 
 export function createDb(databaseUrl: string) {
-  const pool = new pg.Pool({ connectionString: databaseUrl, connectionTimeoutMillis: 3000 });
-  return new Kysely<Database>({ dialect: new PostgresDialect({ pool }) });
+  const db = knex({
+    client: 'pg',
+    connection: databaseUrl,
+    // min 0: close idle connections. Give up after 3 seconds if the database is down.
+    pool: { min: 0, max: 10 },
+    acquireConnectionTimeout: 3000,
+  });
+
+  // tell all models to use this connection
+  Model.knex(db);
+
+  return db;
 }

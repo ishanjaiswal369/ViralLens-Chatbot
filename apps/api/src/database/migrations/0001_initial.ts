@@ -1,113 +1,98 @@
-import { Kysely, sql } from 'kysely';
+import { Knex } from 'knex';
 
 // up() creates the tables. down() removes them.
-// "onDelete cascade" means: delete the parent and its children are deleted too.
-export async function up(db: Kysely<any>): Promise<void> {
+// onDelete('CASCADE') means: delete the parent and its children are deleted too.
+export async function up(knex: Knex) {
   // pgvector lets Postgres store and search embeddings
-  await sql`CREATE EXTENSION IF NOT EXISTS vector`.execute(db);
+  await knex.raw('CREATE EXTENSION IF NOT EXISTS vector');
 
-  await db.schema
-    .createTable('users')
-    .addColumn('id', 'uuid', (col) => col.primaryKey().defaultTo(sql`gen_random_uuid()`))
-    .addColumn('email', 'text', (col) => col.notNull().unique())
-    .addColumn('password_hash', 'text', (col) => col.notNull())
-    .execute();
+  const uuid = knex.raw('gen_random_uuid()');
 
-  await db.schema
-    .createTable('documents')
-    .addColumn('id', 'uuid', (col) => col.primaryKey().defaultTo(sql`gen_random_uuid()`))
-    .addColumn('user_id', 'uuid', (col) => col.notNull().references('users.id').onDelete('cascade'))
-    .addColumn('title', 'text', (col) => col.notNull())
+  await knex.schema.createTable('users', (table) => {
+    table.uuid('id').primary().defaultTo(uuid);
+    table.text('email').notNullable().unique();
+    table.text('password_hash').notNullable();
+  });
+
+  await knex.schema.createTable('documents', (table) => {
+    table.uuid('id').primary().defaultTo(uuid);
+    table.uuid('user_id').notNullable().references('users.id').onDelete('CASCADE');
+    table.text('title').notNullable();
     // the version used for answering questions (linked below)
-    .addColumn('active_version_id', 'uuid')
-    .addColumn('created_at', 'timestamptz', (col) => col.notNull().defaultTo(sql`now()`))
-    .execute();
+    table.uuid('active_version_id');
+    table.timestamp('created_at').notNullable().defaultTo(knex.fn.now());
+  });
 
   // one row for every uploaded file
-  await db.schema
-    .createTable('document_versions')
-    .addColumn('id', 'uuid', (col) => col.primaryKey().defaultTo(sql`gen_random_uuid()`))
-    .addColumn('document_id', 'uuid', (col) =>
-      col.notNull().references('documents.id').onDelete('cascade'),
-    )
-    .addColumn('version_no', 'integer', (col) => col.notNull())
-    .addColumn('mime_type', 'text', (col) => col.notNull())
-    .addColumn('sha256', 'text', (col) => col.notNull())
-    .addColumn('storage_path', 'text', (col) => col.notNull())
+  await knex.schema.createTable('document_versions', (table) => {
+    table.uuid('id').primary().defaultTo(uuid);
+    table.uuid('document_id').notNullable().references('documents.id').onDelete('CASCADE');
+    table.integer('version_no').notNullable();
+    table.text('mime_type').notNullable();
+    table.text('sha256').notNullable();
+    table.text('storage_path').notNullable();
     // pending, processing, ready or failed
-    .addColumn('status', 'text', (col) => col.notNull().defaultTo('pending'))
-    .addColumn('error', 'text')
-    .addColumn('summary', 'text')
-    .addColumn('created_at', 'timestamptz', (col) => col.notNull().defaultTo(sql`now()`))
-    .addUniqueConstraint('one_number_per_document', ['document_id', 'version_no'])
-    .execute();
+    table.text('status').notNullable().defaultTo('pending');
+    table.text('error');
+    table.text('summary');
+    table.timestamp('created_at').notNullable().defaultTo(knex.fn.now());
+    table.unique(['document_id', 'version_no']);
+  });
 
-  await db.schema
-    .alterTable('documents')
-    .addForeignKeyConstraint(
-      'documents_active_version_fk',
-      ['active_version_id'],
-      'document_versions',
-      ['id'],
-    )
-    .onDelete('set null')
-    .execute();
+  await knex.schema.alterTable('documents', (table) => {
+    table.foreign('active_version_id').references('document_versions.id').onDelete('SET NULL');
+  });
 
   // small pieces of a document's text, used for search
-  await db.schema
-    .createTable('chunks')
-    .addColumn('id', 'uuid', (col) => col.primaryKey().defaultTo(sql`gen_random_uuid()`))
-    .addColumn('version_id', 'uuid', (col) =>
-      col.notNull().references('document_versions.id').onDelete('cascade'),
-    )
-    .addColumn('page_number', 'integer')
-    .addColumn('content', 'text', (col) => col.notNull())
+  await knex.schema.createTable('chunks', (table) => {
+    table.uuid('id').primary().defaultTo(uuid);
+    table.uuid('version_id').notNullable().references('document_versions.id').onDelete('CASCADE');
+    table.integer('page_number');
+    table.text('content').notNullable();
     // 768 = size of the bge-base-en-v1.5 embedding
-    .addColumn('embedding', sql`vector(768)`, (col) => col.notNull())
+    table.specificType('embedding', 'vector(768)').notNullable();
     // filled by Postgres itself, used for keyword search
-    .addColumn('search_text', sql`tsvector`, (col) =>
-      col.generatedAlwaysAs(sql`to_tsvector('english', content)`).stored(),
-    )
-    .execute();
+    table.specificType(
+      'search_text',
+      "tsvector GENERATED ALWAYS AS (to_tsvector('english', content)) STORED",
+    );
+  });
 
   // indexes make search fast
-  await sql`CREATE INDEX chunks_embedding_index ON chunks USING hnsw (embedding vector_cosine_ops)`.execute(
-    db,
+  await knex.raw(
+    'CREATE INDEX chunks_embedding_index ON chunks USING hnsw (embedding vector_cosine_ops)',
   );
-  await sql`CREATE INDEX chunks_search_text_index ON chunks USING gin (search_text)`.execute(db);
+  await knex.raw('CREATE INDEX chunks_search_text_index ON chunks USING gin (search_text)');
 
   // each user has one chat history
-  await db.schema
-    .createTable('messages')
-    .addColumn('id', 'uuid', (col) => col.primaryKey().defaultTo(sql`gen_random_uuid()`))
-    .addColumn('user_id', 'uuid', (col) => col.notNull().references('users.id').onDelete('cascade'))
+  await knex.schema.createTable('messages', (table) => {
+    table.uuid('id').primary().defaultTo(uuid);
+    table.uuid('user_id').notNullable().references('users.id').onDelete('CASCADE');
     // user or assistant
-    .addColumn('role', 'text', (col) => col.notNull())
-    .addColumn('content', 'text', (col) => col.notNull())
-    .addColumn('created_at', 'timestamptz', (col) => col.notNull().defaultTo(sql`now()`))
-    .execute();
+    table.text('role').notNullable();
+    table.text('content').notNullable();
+    table.timestamp('created_at').notNullable().defaultTo(knex.fn.now());
+  });
 
   // which chunks (sources) an answer was based on
-  await db.schema
-    .createTable('message_sources')
-    .addColumn('message_id', 'uuid', (col) =>
-      col.notNull().references('messages.id').onDelete('cascade'),
-    )
-    .addColumn('chunk_id', 'uuid', (col) =>
-      col.notNull().references('chunks.id').onDelete('cascade'),
-    )
+  await knex.schema.createTable('message_sources', (table) => {
+    table.uuid('message_id').notNullable().references('messages.id').onDelete('CASCADE');
+    table.uuid('chunk_id').notNullable().references('chunks.id').onDelete('CASCADE');
     // the [1], [2] number shown in the answer
-    .addColumn('number', 'integer', (col) => col.notNull())
-    .execute();
+    table.integer('number').notNullable();
+    table.primary(['message_id', 'number']);
+  });
 }
 
-export async function down(db: Kysely<any>): Promise<void> {
-  await db.schema.alterTable('documents').dropConstraint('documents_active_version_fk').execute();
+export async function down(knex: Knex) {
+  await knex.schema.alterTable('documents', (table) => {
+    table.dropForeign('active_version_id');
+  });
 
-  await db.schema.dropTable('message_sources').execute();
-  await db.schema.dropTable('messages').execute();
-  await db.schema.dropTable('chunks').execute();
-  await db.schema.dropTable('document_versions').execute();
-  await db.schema.dropTable('documents').execute();
-  await db.schema.dropTable('users').execute();
+  await knex.schema.dropTable('message_sources');
+  await knex.schema.dropTable('messages');
+  await knex.schema.dropTable('chunks');
+  await knex.schema.dropTable('document_versions');
+  await knex.schema.dropTable('documents');
+  await knex.schema.dropTable('users');
 }

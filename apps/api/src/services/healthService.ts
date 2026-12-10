@@ -1,4 +1,3 @@
-import { sql } from 'kysely';
 import { Cradle } from '../container.js';
 
 export class HealthService {
@@ -11,7 +10,7 @@ export class HealthService {
   }
 
   async check() {
-    const database = await this.isUp(() => sql`SELECT 1`.execute(this.db));
+    const database = await this.isUp(() => this.db.raw('SELECT 1'));
     const redis = await this.isUp(() => this.redis.ping());
     return { ok: database && redis, database, redis };
   }
