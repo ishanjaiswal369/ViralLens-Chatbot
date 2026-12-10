@@ -28,3 +28,6 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   }
   return result.data;
 }
+
+// read once when the app starts; import this wherever a setting is needed
+export const env = loadEnv();

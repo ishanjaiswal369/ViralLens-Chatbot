@@ -1,23 +1,16 @@
-import { Knex } from 'knex';
-import { afterAll, beforeAll, expect, it } from 'vitest';
-import { createDb } from '../src/database/db.js';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { Document } from '../src/models/Document.js';
 import { DocumentVersion } from '../src/models/DocumentVersion.js';
 import { User } from '../src/models/User.js';
-import { createTestDb } from './testDb.js';
+import { createTestDb, dropTestDb } from './testDb.js';
 
-let testDb: Awaited<ReturnType<typeof createTestDb>>;
-let db: Knex;
-
-beforeAll(async () => {
-  testDb = await createTestDb('test_migrations');
-  db = createDb(testDb.url);
+// runs before the imports below: use a separate database
+vi.hoisted(() => {
+  process.env.DATABASE_URL = process.env.DATABASE_URL!.replace(/\/[^/]*$/, '/test_migrations');
 });
 
-afterAll(async () => {
-  await db.destroy();
-  await testDb.drop();
-});
+beforeAll(createTestDb);
+afterAll(dropTestDb);
 
 it('loads relationships and deletes versions with their document', async () => {
   const user = await User.query().insert({ email: 'test@example.test', password_hash: 'x' });

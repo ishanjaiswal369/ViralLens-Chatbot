@@ -1,26 +1,18 @@
-import { AwilixContainer } from 'awilix';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
-import { loadEnv } from '../src/config/env.js';
-import { Cradle, createAppContainer } from '../src/container.js';
-import { createTestDb } from './testDb.js';
+import { createTestDb, dropTestDb } from './testDb.js';
 
-let testDb: Awaited<ReturnType<typeof createTestDb>>;
-let container: AwilixContainer<Cradle>;
-
-beforeAll(async () => {
-  testDb = await createTestDb('test_auth');
-  container = createAppContainer({ ...loadEnv(), DATABASE_URL: testDb.url, LOG_LEVEL: 'fatal' });
+// runs before the imports below: use a separate database
+vi.hoisted(() => {
+  process.env.DATABASE_URL = process.env.DATABASE_URL!.replace(/\/[^/]*$/, '/test_auth');
 });
 
-afterAll(async () => {
-  await container.cradle.db.destroy();
-  await testDb.drop();
-});
+beforeAll(createTestDb);
+afterAll(dropTestDb);
 
 // a new app for every test, so the rate limit starts from zero
-const newApp = () => createApp(container);
+const newApp = () => createApp();
 // an "agent" remembers cookies, like a browser
 const newBrowser = () => request.agent(newApp());
 

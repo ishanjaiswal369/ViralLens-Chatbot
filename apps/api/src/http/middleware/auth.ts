@@ -1,15 +1,13 @@
-import { AwilixContainer } from 'awilix';
 import { NextFunction, Request, Response } from 'express';
-import { Cradle } from '../../container.js';
+import { readToken } from '../../services/authService.js';
 import { AppError } from '../errors.js';
 
-// tells TypeScript what we add to every request
+// lets us write req.userId anywhere
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
     interface Request {
       userId?: string;
-      container: AwilixContainer<Cradle>; // added by scopePerRequest
     }
   }
 }
@@ -19,6 +17,6 @@ export function auth(req: Request, res: Response, next: NextFunction) {
   const token = req.cookies.token;
   if (!token) throw new AppError(401, 'Please log in');
 
-  req.userId = req.container.cradle.authService.readToken(token);
+  req.userId = readToken(token);
   next();
 }

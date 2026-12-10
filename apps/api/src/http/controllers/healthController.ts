@@ -1,15 +1,20 @@
 import { Request, Response } from 'express';
-import { Cradle } from '../../container.js';
+import { redis } from '../../config/redis.js';
+import { db } from '../../database/db.js';
 
-export class HealthController {
-  private healthService: Cradle['healthService'];
+export async function show(req: Request, res: Response) {
+  const database = await isUp(() => db.raw('SELECT 1'));
+  const redisUp = await isUp(() => redis.ping());
+  const ok = database && redisUp;
 
-  constructor({ healthService }: Cradle) {
-    this.healthService = healthService;
-  }
+  res.status(ok ? 200 : 503).json({ ok, database, redis: redisUp });
+}
 
-  async show(req: Request, res: Response) {
-    const health = await this.healthService.check();
-    res.status(health.ok ? 200 : 503).json(health);
+async function isUp(ping: () => PromiseLike<unknown>) {
+  try {
+    await ping();
+    return true;
+  } catch {
+    return false;
   }
 }

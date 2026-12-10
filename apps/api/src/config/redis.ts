@@ -1,9 +1,11 @@
 import { Redis } from 'ioredis';
-import { Logger } from 'pino';
+import { env } from './env.js';
+import { logger } from './logger.js';
 
-export function createRedis(redisUrl: string, logger: Logger) {
-  // maxRetriesPerRequest: fail quickly instead of waiting forever when Redis is down
-  const redis = new Redis(redisUrl, { maxRetriesPerRequest: 1 });
-  redis.on('error', (error) => logger.error({ error }, 'Redis error'));
-  return redis;
-}
+export const redis = new Redis(env.REDIS_URL, {
+  maxRetriesPerRequest: 1, // fail quickly instead of waiting forever when Redis is down
+  lazyConnect: true, // connect when first used
+});
+
+// pino prints the error details only under the name "err"
+redis.on('error', (error) => logger.error({ err: error }, 'Redis error'));

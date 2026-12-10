@@ -3,47 +3,45 @@
 import { Document } from '../models/Document.js';
 import { DocumentVersion } from '../models/DocumentVersion.js';
 
-type NewVersion = Pick<
+export type NewVersion = Pick<
   DocumentVersion,
   'id' | 'version_no' | 'mime_type' | 'sha256' | 'storage_path'
 >;
 
-export class DocumentRepository {
-  listForUser(userId: string) {
-    return this.withVersions(userId).orderBy('created_at', 'desc');
-  }
-
-  findForUser(userId: string, id: string) {
-    return this.withVersions(userId).findById(id);
-  }
-
-  // saves the document and its first version together, or nothing at all
-  async create(userId: string, id: string, title: string, version: NewVersion) {
-    await Document.transaction(async (trx) => {
-      await Document.query(trx).insert({ id, user_id: userId, title });
-      await DocumentVersion.query(trx).insert({ ...version, document_id: id });
+function withVersions(userId: string) {
+  return Document.query()
+    .where('user_id', userId)
+    .withGraphFetched('versions')
+    .modifyGraph('versions', (query) => {
+      query.orderBy('version_no', 'desc'); // newest first
     });
-  }
+}
 
-  async addVersion(documentId: string, version: NewVersion) {
-    await DocumentVersion.query().insert({ ...version, document_id: documentId });
-  }
+export function listForUser(userId: string) {
+  return withVersions(userId).orderBy('created_at', 'desc');
+}
 
-  // the database also deletes versions, chunks and message sources
-  async delete(userId: string, id: string) {
-    await Document.query().delete().where({ id, user_id: userId });
-  }
+export function findForUser(userId: string, id: string) {
+  return withVersions(userId).findById(id);
+}
 
-  async markVersionFailed(versionId: string, error: string) {
-    await DocumentVersion.query().findById(versionId).patch({ status: 'failed', error });
-  }
+// saves the document and its first version together, or nothing at all
+export async function create(userId: string, id: string, title: string, version: NewVersion) {
+  await Document.transaction(async (trx) => {
+    await Document.query(trx).insert({ id, user_id: userId, title });
+    await DocumentVersion.query(trx).insert({ ...version, document_id: id });
+  });
+}
 
-  private withVersions(userId: string) {
-    return Document.query()
-      .where('user_id', userId)
-      .withGraphFetched('versions')
-      .modifyGraph('versions', (query) => {
-        query.orderBy('version_no', 'desc');
-      });
-  }
+export async function addVersion(documentId: string, version: NewVersion) {
+  await DocumentVersion.query().insert({ ...version, document_id: documentId });
+}
+
+// the database also deletes versions, chunks and message sources
+export async function remove(userId: string, id: string) {
+  await Document.query().delete().where({ id, user_id: userId });
+}
+
+export async function markVersionFailed(versionId: string, error: string) {
+  await DocumentVersion.query().findById(versionId).patch({ status: 'failed', error });
 }

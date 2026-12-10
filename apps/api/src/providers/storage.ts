@@ -9,7 +9,7 @@ import {
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
-import { Env } from '../config/env.js';
+import { env } from '../config/env.js';
 
 export interface StorageDriver {
   save(filePath: string, data: Buffer): Promise<void>;
@@ -86,9 +86,11 @@ export class S3Storage implements StorageDriver {
   }
 }
 
-export function createStorage(env: Env): StorageDriver {
+function createStorage(): StorageDriver {
   if (env.STORAGE_DRIVER === 's3') {
     return new S3Storage(env.S3_BUCKET!, env.AWS_REGION, env.S3_ENDPOINT);
   }
   return new LocalStorage(env.STORAGE_DIR);
 }
+
+export const storage = createStorage();

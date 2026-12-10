@@ -6,5 +6,10 @@ const envFile = fileURLToPath(new URL('../../.env', import.meta.url));
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 export default defineConfig({
-  test: { environment: 'node', include: ['tests/**/*.test.ts'] },
+  test: {
+    environment: 'node',
+    include: ['tests/**/*.test.ts'],
+    // tests never use your S3 bucket, even if .env says s3
+    env: { LOG_LEVEL: 'fatal', STORAGE_DRIVER: 'local' },
+  },
 });

@@ -1,45 +1,39 @@
 import { existsSync } from 'node:fs';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { asValue, AwilixContainer } from 'awilix';
 import { Express } from 'express';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
-import { loadEnv } from '../src/config/env.js';
-import { Cradle, createAppContainer } from '../src/container.js';
+import { addDocumentJob } from '../src/jobs/documents.js';
 import { Chunk } from '../src/models/Chunk.js';
+import { Document } from '../src/models/Document.js';
 import { DocumentVersion } from '../src/models/DocumentVersion.js';
 import { Message } from '../src/models/Message.js';
 import { MessageSource } from '../src/models/MessageSource.js';
-import { createTestDb } from './testDb.js';
+import { createTestDb, dropTestDb } from './testDb.js';
+
+// runs before the imports below: use a separate database
+vi.hoisted(() => {
+  process.env.DATABASE_URL = process.env.DATABASE_URL!.replace(/\/[^/]*$/, '/test_documents');
+  process.env.STORAGE_DIR = 'storage/test-uploads';
+  process.env.MAX_UPLOAD_MB = '1';
+});
+
+// a fake queue, so tests do not send jobs to your real Redis
+vi.mock('../src/jobs/documents.js', () => ({ addDocumentJob: vi.fn() }));
 
 const pdf = Buffer.from('%PDF-1.4\n1 0 obj << >> endobj\n%%EOF');
 const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+const storageDir = 'storage/test-uploads';
 
-// a fake queue, so tests do not send jobs to your real Redis
-const queue = { add: vi.fn() };
-
-let testDb: Awaited<ReturnType<typeof createTestDb>>;
-let container: AwilixContainer<Cradle>;
-let storageDir: string;
 let app: Express;
 let alice: ReturnType<typeof request.agent>;
 let bob: ReturnType<typeof request.agent>;
 
 beforeAll(async () => {
-  testDb = await createTestDb('test_documents');
-  storageDir = await mkdtemp(path.join(tmpdir(), 'uploads-'));
-  container = createAppContainer({
-    ...loadEnv(),
-    DATABASE_URL: testDb.url,
-    STORAGE_DIR: storageDir,
-    MAX_UPLOAD_MB: 1,
-    LOG_LEVEL: 'fatal',
-  });
-  container.register({ documentQueue: asValue(queue as any) });
-  app = createApp(container);
+  await createTestDb();
+  app = createApp();
 
   alice = request.agent(app);
   bob = request.agent(app);
@@ -50,8 +44,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await container.cradle.db.destroy();
-  await testDb.drop();
+  await dropTestDb();
   await rm(storageDir, { recursive: true, force: true });
 });
 
@@ -79,11 +72,7 @@ describe('POST /documents', () => {
     expect(version.sha256).toHaveLength(64);
     expect(version.storage_path).toBeUndefined();
     expect(existsSync(await filePath(version.id))).toBe(true);
-    expect(queue.add).toHaveBeenCalledWith(
-      'process',
-      { versionId: version.id },
-      { jobId: version.id },
-    );
+    expect(addDocumentJob).toHaveBeenCalledWith(version.id);
   });
 
   it.each([
@@ -113,6 +102,18 @@ describe('POST /documents', () => {
   it('rejects a file over the size limit', async () => {
     const big = Buffer.alloc(1024 * 1024 + 1, 'a');
     expect((await upload(big, 'big.txt')).status).toBe(413);
+  });
+
+  it('removes the stored file if saving to the database fails', async () => {
+    const countFiles = async () =>
+      (await readdir(storageDir, { recursive: true, withFileTypes: true })).filter((f) =>
+        f.isFile(),
+      ).length;
+    const before = await countFiles();
+    vi.spyOn(Document, 'transaction').mockRejectedValueOnce(new Error('database down'));
+
+    expect((await upload(pdf, 'lost.pdf')).status).toBe(500);
+    expect(await countFiles()).toBe(before);
   });
 
   it('rejects a request without a file', async () => {

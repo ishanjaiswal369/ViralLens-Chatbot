@@ -1,9 +1,6 @@
 // Run with: pnpm migrate   or   pnpm migrate:down
-import { loadEnv } from '../config/env.js';
-import { createDb } from './db.js';
+import { db } from './db.js';
 import { migrationConfig } from './migrator.js';
-
-const db = createDb(loadEnv().DATABASE_URL);
 
 const [, done] =
   process.argv[2] === 'down'

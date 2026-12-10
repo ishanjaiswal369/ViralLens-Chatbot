@@ -1,21 +1,17 @@
-import { asValue } from 'awilix';
 import request from 'supertest';
-import { afterAll, expect, it } from 'vitest';
+import { afterAll, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
-import { loadEnv } from '../src/config/env.js';
-import { createAppContainer } from '../src/container.js';
+import { redis } from '../src/config/redis.js';
+import { db } from '../src/database/db.js';
 
 // needs Postgres and Redis running: docker compose up -d postgres redis
-const container = createAppContainer({ ...loadEnv(), LOG_LEVEL: 'fatal' });
-
 afterAll(async () => {
-  await container.cradle.db.destroy();
+  redis.disconnect();
+  await db.destroy();
 });
 
 it('reports healthy when database and redis are up', async () => {
-  const redis = container.cradle.redis;
-  const response = await request(createApp(container)).get('/health');
-  redis.disconnect();
+  const response = await request(createApp()).get('/health');
 
   expect(response.status).toBe(200);
   expect(response.body).toEqual({ ok: true, database: true, redis: true });
@@ -23,19 +19,16 @@ it('reports healthy when database and redis are up', async () => {
 });
 
 it('returns 503 when redis is down', async () => {
-  // swap the real redis for a broken one
-  container.register({
-    redis: asValue({ ping: () => Promise.reject(new Error('down')) } as any),
-  });
+  vi.spyOn(redis, 'ping').mockRejectedValueOnce(new Error('down'));
 
-  const response = await request(createApp(container)).get('/health');
+  const response = await request(createApp()).get('/health');
 
   expect(response.status).toBe(503);
   expect(response.body).toEqual({ ok: false, database: true, redis: false });
 });
 
 it('returns a JSON 404 for unknown routes', async () => {
-  const response = await request(createApp(container)).get('/nope');
+  const response = await request(createApp()).get('/nope');
 
   expect(response.status).toBe(404);
   expect(response.body).toMatchObject({ error: 'Not found' });

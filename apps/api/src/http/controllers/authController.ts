@@ -1,45 +1,38 @@
 import { CookieOptions, Request, Response } from 'express';
-import { Cradle } from '../../container.js';
+import { env } from '../../config/env.js';
 import { User } from '../../models/User.js';
+import * as authService from '../../services/authService.js';
 import { loginRequest, registerRequest } from '../requests/authRequests.js';
 
-export class AuthController {
-  private authService: Cradle['authService'];
-  private cookie: CookieOptions;
+const cookie: CookieOptions = {
+  httpOnly: true, // JavaScript in the browser cannot read it
+  sameSite: 'lax', // other websites cannot send it with their forms
+  secure: env.NODE_ENV === 'production', // https only in production
+};
 
-  constructor({ authService, env }: Cradle) {
-    this.authService = authService;
-    this.cookie = {
-      httpOnly: true, // JavaScript in the browser cannot read it
-      sameSite: 'lax', // other websites cannot send it with their forms
-      secure: env.NODE_ENV === 'production', // https only in production
-    };
-  }
+export async function register(req: Request, res: Response) {
+  const { email, password } = registerRequest.parse(req.body);
+  const user = await authService.register(email, password);
+  sendLogin(res.status(201), user);
+}
 
-  async register(req: Request, res: Response) {
-    const { email, password } = registerRequest.parse(req.body);
-    const user = await this.authService.register(email, password);
-    this.sendLogin(res.status(201), user);
-  }
+export async function login(req: Request, res: Response) {
+  const { email, password } = loginRequest.parse(req.body);
+  const user = await authService.login(email, password);
+  sendLogin(res, user);
+}
 
-  async login(req: Request, res: Response) {
-    const { email, password } = loginRequest.parse(req.body);
-    const user = await this.authService.login(email, password);
-    this.sendLogin(res, user);
-  }
+export function logout(req: Request, res: Response) {
+  res.clearCookie('token', cookie).status(204).end();
+}
 
-  async logout(req: Request, res: Response) {
-    res.clearCookie('token', this.cookie).status(204).end();
-  }
+export async function me(req: Request, res: Response) {
+  const user = await authService.getUser(req.userId!);
+  res.json({ user });
+}
 
-  async me(req: Request, res: Response) {
-    const user = await this.authService.getUser(req.userId!);
-    res.json({ user });
-  }
-
-  private sendLogin(res: Response, user: User) {
-    const sevenDays = 7 * 24 * 60 * 60 * 1000;
-    const token = this.authService.createToken(user.id);
-    res.cookie('token', token, { ...this.cookie, maxAge: sevenDays }).json({ user });
-  }
+function sendLogin(res: Response, user: User) {
+  const sevenDays = 7 * 24 * 60 * 60 * 1000;
+  const token = authService.createToken(user.id);
+  res.cookie('token', token, { ...cookie, maxAge: sevenDays }).json({ user });
 }
