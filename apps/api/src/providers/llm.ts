@@ -2,7 +2,7 @@
 // Ollama (on your machine). Both understand the same request format.
 import { env } from '../config/env.js';
 
-export async function askLLM(instructions: string, question: string) {
+async function request(instructions: string, question: string, stream: boolean) {
   const useOllama = env.LLM_PROVIDER === 'ollama';
   if (!useOllama && !env.GROQ_API_KEY) throw new Error('GROQ_API_KEY is not set');
 
@@ -16,6 +16,7 @@ export async function askLLM(instructions: string, question: string) {
     body: JSON.stringify({
       model: useOllama ? env.OLLAMA_MODEL : env.GROQ_MODEL,
       temperature: 0,
+      stream,
       messages: [
         { role: 'system', content: instructions },
         { role: 'user', content: question },
@@ -25,7 +26,35 @@ export async function askLLM(instructions: string, question: string) {
   });
 
   if (!response.ok) throw new Error(`LLM request failed with status ${response.status}`);
+  return response;
+}
 
+// the whole answer at once
+export async function askLLM(instructions: string, question: string) {
+  const response = await request(instructions, question, false);
   const data = (await response.json()) as { choices: { message: { content: string } }[] };
   return data.choices[0]!.message.content.trim();
+}
+
+// the answer in small pieces, while the model is still writing it
+export async function* streamLLM(instructions: string, question: string) {
+  const response = await request(instructions, question, true);
+  const decoder = new TextDecoder();
+  let unfinished = '';
+
+  for await (const bytes of response.body!) {
+    const lines = (unfinished + decoder.decode(bytes, { stream: true })).split('\n');
+    unfinished = lines.pop()!; // the last line may not be complete yet
+
+    for (const line of lines) {
+      if (!line.startsWith('data: ')) continue;
+      const data = line.slice('data: '.length).trim();
+      if (data === '[DONE]') continue;
+
+      const json = JSON.parse(data);
+      if (json.error) throw new Error('The language model stopped with an error');
+      const text: string | undefined = json.choices?.[0]?.delta?.content;
+      if (text) yield text;
+    }
+  }
 }

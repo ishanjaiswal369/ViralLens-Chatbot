@@ -2,6 +2,7 @@
 import { Router } from 'express';
 import { env } from '../config/env.js';
 import * as authController from '../http/controllers/authController.js';
+import * as chatController from '../http/controllers/chatController.js';
 import * as documentController from '../http/controllers/documentController.js';
 import * as healthController from '../http/controllers/healthController.js';
 import { auth } from '../http/middleware/auth.js';
@@ -25,6 +26,9 @@ export function createRoutes() {
   routes.get('/documents/:id', auth, documentController.show);
   routes.delete('/documents/:id', auth, documentController.destroy);
   routes.post('/documents/:id/versions', auth, upload, documentController.storeVersion);
+
+  routes.post('/chat', auth, chatController.store);
+  routes.get('/messages', auth, chatController.index);
 
   return routes;
 }
