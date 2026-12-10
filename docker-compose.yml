@@ -44,6 +44,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Copy .env.example to .env first}
     ports:
       - '127.0.0.1:3001:3001'
+    volumes:
+      - uploads:/app/apps/api/storage
     depends_on:
       postgres:
         condition: service_healthy
@@ -64,3 +66,4 @@ services:
 volumes:
   pgdata:
   redisdata:
+  uploads:

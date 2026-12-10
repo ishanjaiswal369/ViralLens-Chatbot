@@ -1,4 +1,4 @@
-import { Model } from 'objection';
+import { Model, Pojo } from 'objection';
 import { Chunk } from './Chunk.js';
 import { Document } from './Document.js';
 
@@ -18,6 +18,13 @@ export class DocumentVersion extends Model {
 
   declare document?: Document;
   declare chunks?: Chunk[];
+
+  // where the file sits on disk is not the user's business
+  $formatJson(json: Pojo) {
+    const result = super.$formatJson(json);
+    delete result.storage_path;
+    return result;
+  }
 
   static relationMappings = () => ({
     document: {

@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response } from 'express';
+import multer from 'multer';
 import { ZodError } from 'zod';
 import { AppError } from '../errors.js';
 
@@ -13,6 +14,9 @@ export function errorHandler(error: unknown, req: Request, res: Response, next: 
   if (error instanceof ZodError) {
     status = 400;
     message = error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join(', ');
+  } else if (error instanceof multer.MulterError) {
+    status = error.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+    message = error.message;
   } else if (error instanceof AppError) {
     status = error.status;
     message = error.message;

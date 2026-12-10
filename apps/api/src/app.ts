@@ -18,7 +18,7 @@ export function createApp(container: AwilixContainer<Cradle>) {
   app.use(express.json());
   app.use(cookieParser());
   app.use(scopePerRequest(container));
-  app.use(createRoutes());
+  app.use(createRoutes(container.cradle.env));
   app.use(() => {
     throw new AppError(404, 'Not found');
   });

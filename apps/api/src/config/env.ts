@@ -7,6 +7,8 @@ const envSchema = z.object({
   DATABASE_URL: z.url(),
   REDIS_URL: z.url(),
   JWT_SECRET: z.string().min(32),
+  STORAGE_DIR: z.string().default('storage'),
+  MAX_UPLOAD_MB: z.coerce.number().positive().default(10),
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -4,4 +4,4 @@
 .env
 .env.*
 .git
-storage
+**/storage
