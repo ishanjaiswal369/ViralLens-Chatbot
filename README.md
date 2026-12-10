@@ -1,0 +1,188 @@
+# ViralLens Chatbot (backend)
+
+Upload documents, then ask questions about them. Every answer is built only from your own
+documents and shows which part it came from. The web frontend is not built yet.
+
+Stack: Express 5, TypeScript, PostgreSQL with pgvector, Redis with BullMQ, Objection + Knex.
+
+## How to run
+
+You need Docker. For development you also need Node 22 or newer and pnpm 9.
+
+### 1. Settings
+
+```bash
+cp .env.example .env
+```
+
+Open `.env` and set:
+
+- `JWT_SECRET`: a long random text. The app will not start with the example value. To make one:
+  `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
+- `GROQ_API_KEY`: from [console.groq.com](https://console.groq.com). Needed for answers and summaries.
+
+Never commit `.env`.
+
+### 2a. Run everything in Docker
+
+```bash
+docker compose up -d --build --wait
+```
+
+The API is on http://localhost:3001. The first build takes a few minutes (it downloads the search
+models). The database tables are created automatically.
+
+### 2b. Or run for development
+
+```bash
+pnpm install
+docker compose up -d postgres redis
+pnpm migrate
+pnpm dev
+```
+
+If the Docker API is also running, stop it first (`docker compose stop api`): both use port 3001.
+The first upload downloads the models into `apps/api/.model-cache`.
+
+### Checks
+
+```bash
+pnpm typecheck
+pnpm lint
+pnpm test
+```
+
+Tests need Postgres running. They create and delete their own `test_...` databases and use fake
+models, so they need no internet and no API key.
+
+## Try it
+
+These commands are for Git Bash, macOS or Linux. The login is kept in the `cookies.txt` file.
+
+```bash
+curl -c cookies.txt -H 'content-type: application/json' \
+  -d '{"email":"you@example.com","password":"a-long-password"}' \
+  http://localhost:3001/auth/register
+
+curl -b cookies.txt -F 'file=@policy.pdf' http://localhost:3001/documents
+
+curl -b cookies.txt http://localhost:3001/documents   # wait for "status":"ready"
+
+curl -N -b cookies.txt -H 'content-type: application/json' \
+  -d '{"question":"What is the refund window?"}' http://localhost:3001/chat
+```
+
+## API
+
+| Method and path                | What it does                                 |
+| ------------------------------ | -------------------------------------------- |
+| `GET /health`                  | Is the database and Redis reachable          |
+| `POST /auth/register`          | Create an account (email, password 8+)       |
+| `POST /auth/login`             | Log in (sets an httpOnly cookie for 7 days)  |
+| `POST /auth/logout`            | Log out                                      |
+| `GET /auth/me`                 | Who am I                                     |
+| `GET /documents`               | My documents with all versions and summaries |
+| `POST /documents`              | Upload a file (form field `file`)            |
+| `GET /documents/:id`           | One document                                 |
+| `POST /documents/:id/versions` | Upload a newer version                       |
+| `DELETE /documents/:id`        | Delete a document, its files and its sources |
+| `POST /chat`                   | Ask a question (`{"question": "..."}`)       |
+| `GET /messages`                | My chat history with sources                 |
+
+Files: PDF, DOCX, TXT and MD, up to `MAX_UPLOAD_MB` (10).
+
+`POST /chat` answers with Server-Sent Events:
+
+- `token`: `{ "text": "..." }`, many times, while the answer is being written
+- `done`: `{ "id", "content", "sources" }`. Show this `content` in place of the streamed text,
+  because wrong citation numbers are removed from it
+- `error`: `{ "error": "..." }`
+
+Limits: 10 login or register tries per 15 minutes per IP, 20 questions per minute per user.
+
+## How it works
+
+**Upload.** The file type is checked by looking inside the file. The file is saved (local folder or
+S3) and a background job is queued. The worker runs inside the API process.
+
+**Processing.** Read the text, cut it into chunks of about 1500 characters (never across pages,
+lines are kept whole where possible), turn each chunk into an embedding, and write a short summary. Only
+then does the new version become the active one, in one database transaction. If anything fails,
+the version is marked `failed` and the old version stays active.
+
+**Answering.**
+
+1. Search the chunks of your active versions twice: by meaning (pgvector) and by keywords
+   (Postgres full-text search).
+2. Merge the two lists by rank, then let a second local model (reranker) score the best 20.
+3. If nothing scores high enough, answer "I could not find this in your documents." without
+   calling the language model.
+4. Otherwise send the best 5 chunks and the question to the language model, and stream the answer.
+5. Keep only citation numbers that point to a real source, and save the answer.
+
+**Where things are** (`apps/api/src`):
+
+| Folder          | What is inside                                  |
+| --------------- | ----------------------------------------------- |
+| `routes/`       | All URLs                                        |
+| `http/`         | Controllers, request rules, middleware, errors  |
+| `services/`     | The actual logic (upload, processing, chat)     |
+| `repositories/` | Database queries                                |
+| `models/`       | One class per table, with its relationships     |
+| `providers/`    | Outside things: storage, models, language model |
+| `jobs/`         | Background queue and worker                     |
+| `database/`     | Connection and migrations                       |
+
+## Other settings
+
+| Setting               | Meaning                                                          |
+| --------------------- | ---------------------------------------------------------------- |
+| `STORAGE_DRIVER=s3`   | Keep files in S3. Set `S3_BUCKET`, `AWS_REGION` and the AWS keys |
+| `LLM_PROVIDER=ollama` | Use a model on your machine (`OLLAMA_URL`, `OLLAMA_MODEL`)       |
+| `GROQ_MODEL`          | Default `openai/gpt-oss-120b`                                    |
+
+## Decisions and trade-offs
+
+- **Worker inside the API.** One process is simpler to run. Heavy files and chat share the same
+  CPU and memory.
+- **Local search models** (bge-base-en-v1.5 and ms-marco-MiniLM-L-6-v2). Free and private, but they
+  make the image larger (about 880 MB) and work best with English.
+- **Postgres for everything.** No separate vector database to run.
+- **unpdf to read PDFs.** Small and needs no Java. In tables, an empty cell disappears, so the
+  values after it can look like they belong to the wrong column. `opendataloader-pdf` handled this
+  in a test, but needs Java in the image.
+- **Document versions.** Old versions are kept, so old answers still show their real source.
+  Storage grows with every upload.
+- **One chat history per user.** No separate conversations.
+
+## What we did not build
+
+- Frontend (comes later)
+- Follow-up questions: each question is answered on its own, earlier messages are not sent to the
+  model
+- Summaries or comparisons over a whole document through chat (the summary is in `GET /documents`)
+- OCR: scanned PDFs without text are marked `failed`
+- Clearing the chat history
+- Password reset and email verification
+- Sharing documents between users
+- A set of test questions to measure answer quality, and a CI pipeline
+
+## Biggest risks
+
+1. **Wrong answers that look right.** A citation shows where the model looked, not that it read it
+   correctly. Tables in PDFs are the weakest point.
+2. **The "I don't know" limit** (`MIN_SCORE` in `searchService.ts`) was tuned on one small sample
+   document. Check it with your own documents.
+3. **Prompt injection.** File text is marked as untrusted and cannot close its own block, but no
+   prompt can guarantee that a model ignores it.
+4. **Data leaves your server.** With Groq, your questions and document text are sent to Groq. Use
+   `LLM_PROVIDER=ollama` to avoid this.
+5. **Deleting a document** removes its sources, but old answers in the chat history still contain
+   what they said about it.
+6. **One process does everything.** A very large or broken file can slow down all users. There is
+   no limit on how much one user can upload.
+7. **Before going public:** use HTTPS and `NODE_ENV=production`, change the database password, and
+   configure Express `trust proxy` if there is a proxy (otherwise the login limit sees one IP for
+   everyone). Logging out does not cancel a copied login token.
+
+Not tested yet: a real Amazon S3 bucket (only a local copy of S3) and Ollama.
