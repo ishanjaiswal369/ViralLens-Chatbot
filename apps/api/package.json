@@ -5,7 +5,9 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "migrate": "tsx --env-file-if-exists=../../.env src/database/migrate.ts up",
+    "migrate:down": "tsx --env-file-if-exists=../../.env src/database/migrate.ts down"
   },
   "dependencies": {
     "awilix": "^14.0.2",

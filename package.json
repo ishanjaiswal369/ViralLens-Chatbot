@@ -13,7 +13,9 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "pnpm -r test"
+    "test": "pnpm -r test",
+    "migrate": "pnpm --filter api migrate",
+    "migrate:down": "pnpm --filter api migrate:down"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
