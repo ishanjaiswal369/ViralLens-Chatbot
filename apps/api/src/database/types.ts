@@ -59,17 +59,8 @@ export interface ChunksTable {
   created_at: CreatedAt;
 }
 
-export interface ConversationsTable {
-  id: Generated<string>;
-  user_id: string;
-  title: string | null;
-  created_at: CreatedAt;
-  updated_at: UpdatedAt;
-}
-
 export interface MessagesTable {
   id: Generated<string>;
-  conversation_id: string;
   user_id: string;
   role: MessageRole;
   content: string;
@@ -88,7 +79,6 @@ export interface Database {
   documents: DocumentsTable;
   document_versions: DocumentVersionsTable;
   chunks: ChunksTable;
-  conversations: ConversationsTable;
   messages: MessagesTable;
   message_citations: MessageCitationsTable;
 }

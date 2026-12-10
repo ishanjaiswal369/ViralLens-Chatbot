@@ -116,42 +116,20 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     CREATE INDEX chunks_embedding_idx ON chunks USING hnsw (embedding vector_cosine_ops)
   `.execute(db);
 
-  await db.schema
-    .createTable('conversations')
-    .addColumn('id', 'uuid', (c) => c.primaryKey().defaultTo(uuidPk))
-    .addColumn('user_id', 'uuid', (c) => c.notNull().references('users.id').onDelete('cascade'))
-    .addColumn('title', 'text')
-    .addColumn('created_at', 'timestamptz', (c) => c.notNull().defaultTo(now))
-    .addColumn('updated_at', 'timestamptz', (c) => c.notNull().defaultTo(now))
-    .addUniqueConstraint('conversations_id_user_unique', ['id', 'user_id'])
-    .execute();
-  await db.schema
-    .createIndex('conversations_user_idx')
-    .on('conversations')
-    .columns(['user_id', 'updated_at'])
-    .execute();
-
+  // One continuous chat history per user.
   await db.schema
     .createTable('messages')
     .addColumn('id', 'uuid', (c) => c.primaryKey().defaultTo(uuidPk))
-    .addColumn('conversation_id', 'uuid', (c) => c.notNull())
-    .addColumn('user_id', 'uuid', (c) => c.notNull())
+    .addColumn('user_id', 'uuid', (c) => c.notNull().references('users.id').onDelete('cascade'))
     .addColumn('role', 'text', (c) => c.notNull().check(sql`role IN ('user', 'assistant')`))
     .addColumn('content', 'text', (c) => c.notNull())
-    .addColumn('created_at', 'timestamptz', (c) => c.notNull().defaultTo(now))
-    .addForeignKeyConstraint(
-      'messages_conversation_fk',
-      ['conversation_id', 'user_id'],
-      'conversations',
-      ['id', 'user_id'],
-      (fk) => fk.onDelete('cascade'),
-    )
+    .addColumn('created_at', 'timestamptz', (c) => c.notNull().defaultTo(sql`clock_timestamp()`))
     .addUniqueConstraint('messages_id_user_unique', ['id', 'user_id'])
     .execute();
   await db.schema
-    .createIndex('messages_conversation_idx')
+    .createIndex('messages_user_idx')
     .on('messages')
-    .columns(['conversation_id', 'created_at'])
+    .columns(['user_id', 'created_at'])
     .execute();
 
   await db.schema
@@ -188,7 +166,6 @@ export async function down(db: Kysely<unknown>): Promise<void> {
   for (const table of [
     'message_citations',
     'messages',
-    'conversations',
     'chunks',
     'document_versions',
     'documents',

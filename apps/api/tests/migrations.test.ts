@@ -75,15 +75,9 @@ async function createDocumentWithCitation(userId: string) {
     })
     .returning('id')
     .executeTakeFirstOrThrow();
-  const conversation = await db
-    .insertInto('conversations')
-    .values({ user_id: userId, title: null })
-    .returning('id')
-    .executeTakeFirstOrThrow();
   const message = await db
     .insertInto('messages')
     .values({
-      conversation_id: conversation.id,
       user_id: userId,
       role: 'assistant',
       content: 'Answer [1]',
