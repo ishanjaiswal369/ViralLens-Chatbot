@@ -15,8 +15,7 @@
     "format:check": "prettier --check .",
     "test": "pnpm -r test",
     "migrate": "pnpm --filter api migrate",
-    "migrate:down": "pnpm --filter api migrate:down",
-    "dev:worker": "pnpm --filter api dev:worker"
+    "migrate:down": "pnpm --filter api migrate:down"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
