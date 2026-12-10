@@ -1,176 +1,120 @@
-import { type Kysely, sql } from 'kysely';
+import { Kysely, sql } from 'kysely';
 
-/** bge-base-en-v1.5 output size. Changing the embedding model needs a new migration. */
-const EMBEDDING_DIMENSIONS = 768;
-
-const uuidPk = sql`gen_random_uuid()`;
-const now = sql`now()`;
-
-// Every child table carries user_id, and the composite foreign keys below make
-// the database reject a row whose owner differs from its parent's owner.
-export async function up(db: Kysely<unknown>): Promise<void> {
+// up() creates the tables. down() removes them.
+// "onDelete cascade" means: delete the parent and its children are deleted too.
+export async function up(db: Kysely<any>): Promise<void> {
+  // pgvector lets Postgres store and search embeddings
   await sql`CREATE EXTENSION IF NOT EXISTS vector`.execute(db);
 
   await db.schema
     .createTable('users')
-    .addColumn('id', 'uuid', (c) => c.primaryKey().defaultTo(uuidPk))
-    .addColumn('name', 'text', (c) => c.notNull())
-    .addColumn('email', 'text', (c) => c.notNull())
-    .addColumn('password_hash', 'text', (c) => c.notNull())
-    .addColumn('created_at', 'timestamptz', (c) => c.notNull().defaultTo(now))
-    .addColumn('updated_at', 'timestamptz', (c) => c.notNull().defaultTo(now))
+    .addColumn('id', 'uuid', (col) => col.primaryKey().defaultTo(sql`gen_random_uuid()`))
+    .addColumn('name', 'text', (col) => col.notNull())
+    .addColumn('email', 'text', (col) => col.notNull().unique())
+    .addColumn('password_hash', 'text', (col) => col.notNull())
+    .addColumn('created_at', 'timestamptz', (col) => col.notNull().defaultTo(sql`now()`))
     .execute();
-  await sql`CREATE UNIQUE INDEX users_email_unique ON users (lower(email))`.execute(db);
 
   await db.schema
     .createTable('documents')
-    .addColumn('id', 'uuid', (c) => c.primaryKey().defaultTo(uuidPk))
-    .addColumn('user_id', 'uuid', (c) => c.notNull().references('users.id').onDelete('cascade'))
-    .addColumn('title', 'text', (c) => c.notNull())
+    .addColumn('id', 'uuid', (col) => col.primaryKey().defaultTo(sql`gen_random_uuid()`))
+    .addColumn('user_id', 'uuid', (col) => col.notNull().references('users.id').onDelete('cascade'))
+    .addColumn('title', 'text', (col) => col.notNull())
+    // the version used for answering questions (linked below)
     .addColumn('active_version_id', 'uuid')
-    .addColumn('created_at', 'timestamptz', (c) => c.notNull().defaultTo(now))
-    .addColumn('updated_at', 'timestamptz', (c) => c.notNull().defaultTo(now))
-    .addUniqueConstraint('documents_id_user_unique', ['id', 'user_id'])
+    .addColumn('created_at', 'timestamptz', (col) => col.notNull().defaultTo(sql`now()`))
     .execute();
-  await db.schema.createIndex('documents_user_idx').on('documents').column('user_id').execute();
 
+  // one row for every uploaded file
   await db.schema
     .createTable('document_versions')
-    .addColumn('id', 'uuid', (c) => c.primaryKey().defaultTo(uuidPk))
-    .addColumn('document_id', 'uuid', (c) => c.notNull())
-    .addColumn('user_id', 'uuid', (c) => c.notNull())
-    .addColumn('version_no', 'integer', (c) => c.notNull())
-    .addColumn('original_filename', 'text', (c) => c.notNull())
-    .addColumn('mime_type', 'text', (c) => c.notNull())
-    .addColumn('size_bytes', 'integer', (c) => c.notNull())
-    .addColumn('sha256', 'char(64)', (c) => c.notNull())
-    .addColumn('storage_key', 'text', (c) => c.notNull())
-    .addColumn('status', 'text', (c) =>
-      c
-        .notNull()
-        .defaultTo('pending')
-        .check(sql`status IN ('pending', 'processing', 'ready', 'failed')`),
+    .addColumn('id', 'uuid', (col) => col.primaryKey().defaultTo(sql`gen_random_uuid()`))
+    .addColumn('document_id', 'uuid', (col) =>
+      col.notNull().references('documents.id').onDelete('cascade'),
     )
+    .addColumn('user_id', 'uuid', (col) => col.notNull().references('users.id').onDelete('cascade'))
+    .addColumn('version_no', 'integer', (col) => col.notNull())
+    .addColumn('file_name', 'text', (col) => col.notNull())
+    .addColumn('mime_type', 'text', (col) => col.notNull())
+    .addColumn('file_size', 'integer', (col) => col.notNull())
+    .addColumn('sha256', 'text', (col) => col.notNull())
+    .addColumn('storage_path', 'text', (col) => col.notNull())
+    // pending, processing, ready or failed
+    .addColumn('status', 'text', (col) => col.notNull().defaultTo('pending'))
     .addColumn('error', 'text')
     .addColumn('summary', 'text')
-    .addColumn('page_count', 'integer')
-    .addColumn('created_at', 'timestamptz', (c) => c.notNull().defaultTo(now))
-    .addColumn('updated_at', 'timestamptz', (c) => c.notNull().defaultTo(now))
-    .addForeignKeyConstraint(
-      'document_versions_document_fk',
-      ['document_id', 'user_id'],
-      'documents',
-      ['id', 'user_id'],
-      (fk) => fk.onDelete('cascade'),
-    )
-    .addUniqueConstraint('document_versions_number_unique', ['document_id', 'version_no'])
-    .addUniqueConstraint('document_versions_id_document_unique', ['id', 'document_id'])
-    .addUniqueConstraint('document_versions_owner_unique', ['id', 'document_id', 'user_id'])
+    .addColumn('created_at', 'timestamptz', (col) => col.notNull().defaultTo(sql`now()`))
+    .addUniqueConstraint('one_number_per_document', ['document_id', 'version_no'])
     .execute();
 
-  // The active version must belong to the same document. Only active_version_id
-  // is nulled on delete (column list needs PostgreSQL 15+).
-  await sql`
-    ALTER TABLE documents ADD CONSTRAINT documents_active_version_fk
-    FOREIGN KEY (active_version_id, id) REFERENCES document_versions (id, document_id)
-    ON DELETE SET NULL (active_version_id)
-  `.execute(db);
+  await db.schema
+    .alterTable('documents')
+    .addForeignKeyConstraint(
+      'documents_active_version_fk',
+      ['active_version_id'],
+      'document_versions',
+      ['id'],
+    )
+    .onDelete('set null')
+    .execute();
 
+  // small pieces of a document's text, used for search
   await db.schema
     .createTable('chunks')
-    .addColumn('id', 'uuid', (c) => c.primaryKey().defaultTo(uuidPk))
-    .addColumn('version_id', 'uuid', (c) => c.notNull())
-    .addColumn('document_id', 'uuid', (c) => c.notNull())
-    .addColumn('user_id', 'uuid', (c) => c.notNull())
-    .addColumn('chunk_index', 'integer', (c) => c.notNull())
-    .addColumn('page_start', 'integer')
-    .addColumn('page_end', 'integer')
-    .addColumn('is_table', 'boolean', (c) => c.notNull().defaultTo(false))
-    .addColumn('content', 'text', (c) => c.notNull())
-    .addColumn('token_count', 'integer', (c) => c.notNull())
-    .addColumn('embedding', sql`vector(${sql.raw(String(EMBEDDING_DIMENSIONS))})`, (c) =>
-      c.notNull(),
+    .addColumn('id', 'uuid', (col) => col.primaryKey().defaultTo(sql`gen_random_uuid()`))
+    .addColumn('version_id', 'uuid', (col) =>
+      col.notNull().references('document_versions.id').onDelete('cascade'),
     )
-    .addColumn('content_tsv', sql`tsvector`, (c) =>
-      c.generatedAlwaysAs(sql`to_tsvector('english', content)`).stored(),
+    .addColumn('user_id', 'uuid', (col) => col.notNull().references('users.id').onDelete('cascade'))
+    .addColumn('chunk_index', 'integer', (col) => col.notNull())
+    .addColumn('page_number', 'integer')
+    .addColumn('content', 'text', (col) => col.notNull())
+    // 768 = size of the bge-base-en-v1.5 embedding
+    .addColumn('embedding', sql`vector(768)`, (col) => col.notNull())
+    // filled by Postgres itself, used for keyword search
+    .addColumn('search_text', sql`tsvector`, (col) =>
+      col.generatedAlwaysAs(sql`to_tsvector('english', content)`).stored(),
     )
-    .addColumn('created_at', 'timestamptz', (c) => c.notNull().defaultTo(now))
-    .addForeignKeyConstraint(
-      'chunks_version_fk',
-      ['version_id', 'document_id', 'user_id'],
-      'document_versions',
-      ['id', 'document_id', 'user_id'],
-      (fk) => fk.onDelete('cascade'),
-    )
-    .addUniqueConstraint('chunks_position_unique', ['version_id', 'chunk_index'])
-    .addUniqueConstraint('chunks_id_user_unique', ['id', 'user_id'])
     .execute();
-  await db.schema.createIndex('chunks_user_idx').on('chunks').column('user_id').execute();
-  await db.schema
-    .createIndex('chunks_content_tsv_idx')
-    .on('chunks')
-    .using('gin')
-    .column('content_tsv')
-    .execute();
-  await sql`
-    CREATE INDEX chunks_embedding_idx ON chunks USING hnsw (embedding vector_cosine_ops)
-  `.execute(db);
 
-  // One continuous chat history per user.
+  // indexes make search fast
+  await sql`CREATE INDEX chunks_embedding_index ON chunks USING hnsw (embedding vector_cosine_ops)`.execute(
+    db,
+  );
+  await sql`CREATE INDEX chunks_search_text_index ON chunks USING gin (search_text)`.execute(db);
+
+  // each user has one chat history
   await db.schema
     .createTable('messages')
-    .addColumn('id', 'uuid', (c) => c.primaryKey().defaultTo(uuidPk))
-    .addColumn('user_id', 'uuid', (c) => c.notNull().references('users.id').onDelete('cascade'))
-    .addColumn('role', 'text', (c) => c.notNull().check(sql`role IN ('user', 'assistant')`))
-    .addColumn('content', 'text', (c) => c.notNull())
-    .addColumn('created_at', 'timestamptz', (c) => c.notNull().defaultTo(sql`clock_timestamp()`))
-    .addUniqueConstraint('messages_id_user_unique', ['id', 'user_id'])
-    .execute();
-  await db.schema
-    .createIndex('messages_user_idx')
-    .on('messages')
-    .columns(['user_id', 'created_at'])
+    .addColumn('id', 'uuid', (col) => col.primaryKey().defaultTo(sql`gen_random_uuid()`))
+    .addColumn('user_id', 'uuid', (col) => col.notNull().references('users.id').onDelete('cascade'))
+    // user or assistant
+    .addColumn('role', 'text', (col) => col.notNull())
+    .addColumn('content', 'text', (col) => col.notNull())
+    .addColumn('created_at', 'timestamptz', (col) => col.notNull().defaultTo(sql`now()`))
     .execute();
 
+  // which chunks an answer was based on
   await db.schema
     .createTable('message_citations')
-    .addColumn('message_id', 'uuid', (c) => c.notNull())
-    .addColumn('chunk_id', 'uuid', (c) => c.notNull())
-    .addColumn('user_id', 'uuid', (c) => c.notNull())
-    .addColumn('marker', 'integer', (c) => c.notNull())
-    .addPrimaryKeyConstraint('message_citations_pk', ['message_id', 'marker'])
-    .addForeignKeyConstraint(
-      'message_citations_message_fk',
-      ['message_id', 'user_id'],
-      'messages',
-      ['id', 'user_id'],
-      (fk) => fk.onDelete('cascade'),
+    .addColumn('message_id', 'uuid', (col) =>
+      col.notNull().references('messages.id').onDelete('cascade'),
     )
-    .addForeignKeyConstraint(
-      'message_citations_chunk_fk',
-      ['chunk_id', 'user_id'],
-      'chunks',
-      ['id', 'user_id'],
-      (fk) => fk.onDelete('cascade'),
+    .addColumn('chunk_id', 'uuid', (col) =>
+      col.notNull().references('chunks.id').onDelete('cascade'),
     )
-    .execute();
-  await db.schema
-    .createIndex('message_citations_chunk_idx')
-    .on('message_citations')
-    .column('chunk_id')
+    // the [1], [2] number shown in the answer
+    .addColumn('number', 'integer', (col) => col.notNull())
     .execute();
 }
 
-export async function down(db: Kysely<unknown>): Promise<void> {
-  await sql`ALTER TABLE documents DROP CONSTRAINT documents_active_version_fk`.execute(db);
-  for (const table of [
-    'message_citations',
-    'messages',
-    'chunks',
-    'document_versions',
-    'documents',
-    'users',
-  ]) {
-    await db.schema.dropTable(table).execute();
-  }
+export async function down(db: Kysely<any>): Promise<void> {
+  await db.schema.alterTable('documents').dropConstraint('documents_active_version_fk').execute();
+
+  await db.schema.dropTable('message_citations').execute();
+  await db.schema.dropTable('messages').execute();
+  await db.schema.dropTable('chunks').execute();
+  await db.schema.dropTable('document_versions').execute();
+  await db.schema.dropTable('documents').execute();
+  await db.schema.dropTable('users').execute();
 }

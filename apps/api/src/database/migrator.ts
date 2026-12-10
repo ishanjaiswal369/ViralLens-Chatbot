@@ -1,13 +1,13 @@
-import type { Kysely } from 'kysely';
+import { Kysely } from 'kysely';
 import { Migrator } from 'kysely/migration';
 import * as initial from './migrations/0001_initial.js';
 
-// Migrations are listed here (not read from disk) so the same code works under
-// tsx, vitest and the compiled build on every OS. Add new ones at the end.
-const migrations = {
-  '0001_initial': initial,
-};
-
-export function createMigrator<T>(db: Kysely<T>): Migrator {
-  return new Migrator({ db, provider: { getMigrations: async () => migrations } });
+export function createMigrator(db: Kysely<any>) {
+  return new Migrator({
+    db,
+    provider: {
+      // add every new migration file to this list
+      getMigrations: async () => ({ '0001_initial': initial }),
+    },
+  });
 }

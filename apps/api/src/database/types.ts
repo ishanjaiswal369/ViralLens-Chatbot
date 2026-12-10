@@ -1,18 +1,14 @@
-import type { ColumnType, Generated, GeneratedAlways } from 'kysely';
+import { Generated } from 'kysely';
 
-type CreatedAt = ColumnType<Date, never, never>;
-type UpdatedAt = ColumnType<Date, never, Date>;
-
-export type VersionStatus = 'pending' | 'processing' | 'ready' | 'failed';
-export type MessageRole = 'user' | 'assistant';
+// These types describe the tables, so TypeScript can catch wrong column names.
+// "Generated" means the database fills the value for us.
 
 export interface UsersTable {
   id: Generated<string>;
   name: string;
   email: string;
   password_hash: string;
-  created_at: CreatedAt;
-  updated_at: UpdatedAt;
+  created_at: Generated<Date>;
 }
 
 export interface DocumentsTable {
@@ -20,8 +16,7 @@ export interface DocumentsTable {
   user_id: string;
   title: string;
   active_version_id: string | null;
-  created_at: CreatedAt;
-  updated_at: UpdatedAt;
+  created_at: Generated<Date>;
 }
 
 export interface DocumentVersionsTable {
@@ -29,49 +24,40 @@ export interface DocumentVersionsTable {
   document_id: string;
   user_id: string;
   version_no: number;
-  original_filename: string;
+  file_name: string;
   mime_type: string;
-  size_bytes: number;
+  file_size: number;
   sha256: string;
-  storage_key: string;
-  status: Generated<VersionStatus>;
+  storage_path: string;
+  status: Generated<'pending' | 'processing' | 'ready' | 'failed'>;
   error: string | null;
   summary: string | null;
-  page_count: number | null;
-  created_at: CreatedAt;
-  updated_at: UpdatedAt;
+  created_at: Generated<Date>;
 }
 
 export interface ChunksTable {
   id: Generated<string>;
   version_id: string;
-  document_id: string;
   user_id: string;
   chunk_index: number;
-  page_start: number | null;
-  page_end: number | null;
-  is_table: Generated<boolean>;
+  page_number: number | null;
   content: string;
-  token_count: number;
-  /** pgvector text format: "[0.1,0.2,...]" */
-  embedding: string;
-  content_tsv: GeneratedAlways<string>;
-  created_at: CreatedAt;
+  embedding: string; // looks like "[0.1,0.2,...]"
+  search_text: Generated<string>;
 }
 
 export interface MessagesTable {
   id: Generated<string>;
   user_id: string;
-  role: MessageRole;
+  role: 'user' | 'assistant';
   content: string;
-  created_at: CreatedAt;
+  created_at: Generated<Date>;
 }
 
 export interface MessageCitationsTable {
   message_id: string;
   chunk_id: string;
-  user_id: string;
-  marker: number;
+  number: number;
 }
 
 export interface Database {
