@@ -10,7 +10,7 @@ import { createLogger } from './config/logger.js';
 import { createRedis } from './config/redis.js';
 import { createDb } from './database/db.js';
 import { createDocumentQueue } from './jobs/documentQueue.js';
-import { LocalStorage, StorageDriver } from './providers/storage.js';
+import { createStorage, StorageDriver } from './providers/storage.js';
 import { DocumentRepository } from './repositories/documentRepository.js';
 import { DocumentService } from './services/documentService.js';
 import { UserRepository } from './repositories/userRepository.js';
@@ -45,7 +45,7 @@ export function createAppContainer(env: Env) {
     healthService: asClass(HealthService).scoped(),
     authService: asClass(AuthService).scoped(),
     userRepository: asClass(UserRepository).scoped(),
-    storage: asValue(new LocalStorage(env.STORAGE_DIR)),
+    storage: asValue(createStorage(env)),
     documentQueue: asFunction(({ redis }: Cradle) => createDocumentQueue(redis)).singleton(),
     documentService: asClass(DocumentService).scoped(),
     documentRepository: asClass(DocumentRepository).scoped(),

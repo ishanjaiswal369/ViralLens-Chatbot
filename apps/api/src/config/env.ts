@@ -9,12 +9,20 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(32),
   STORAGE_DIR: z.string().default('storage'),
   MAX_UPLOAD_MB: z.coerce.number().positive().default(10),
+  STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+  S3_BUCKET: z.string().optional(),
+  S3_ENDPOINT: z.string().optional(),
+  AWS_REGION: z.string().default('ap-south-1'),
 });
 
 export type Env = z.infer<typeof envSchema>;
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
-  const result = envSchema.safeParse(source);
+  const result = envSchema
+    .refine((env) => env.STORAGE_DRIVER !== 's3' || env.S3_BUCKET, {
+      message: 'S3_BUCKET is required when STORAGE_DRIVER=s3',
+    })
+    .safeParse(source);
   if (!result.success) {
     throw new Error(`Invalid environment:\n${z.prettifyError(result.error)}`);
   }
