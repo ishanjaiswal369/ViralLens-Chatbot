@@ -25,8 +25,8 @@ describe('extractPages', () => {
 describe('chunkPages', () => {
   const page = (text: string, pageNumber = 1) => ({ pageNumber, text });
 
-  it('never mixes two pages in one chunk', () => {
-    const chunks = chunkPages([page('first', 1), page('second', 2)]);
+  it('never mixes two pages in one chunk', async () => {
+    const chunks = await chunkPages([page('first', 1), page('second', 2)]);
 
     expect(chunks).toEqual([
       { pageNumber: 1, content: 'first' },
@@ -34,9 +34,9 @@ describe('chunkPages', () => {
     ]);
   });
 
-  it('keeps every line whole and repeats a little between chunks', () => {
+  it('keeps lines whole and repeats a little between chunks', async () => {
     const lines = Array.from({ length: 100 }, (_, i) => `Line ${i} ${'word '.repeat(10)}`.trim());
-    const chunks = chunkPages([page(lines.join('\n'))]);
+    const chunks = await chunkPages([page(lines.join('\n'))]);
 
     expect(chunks.length).toBeGreaterThan(1);
     for (const chunk of chunks) {
@@ -47,22 +47,11 @@ describe('chunkPages', () => {
     expect(chunks[1]!.content).toContain(lastLineOfFirst);
   });
 
-  it('repeats the table heading when a table is split', () => {
-    const rows = Array.from({ length: 100 }, (_, i) => `| Plan ${i} | Rs ${i} | ${i} days |`);
-    const table = ['| Plan | Price | Window |', '|---|---|---|', ...rows].join('\n');
-    const chunks = chunkPages([page(table)]);
+  it('cuts a very long line into pieces and gives nothing for empty text', async () => {
+    const chunks = await chunkPages([page('word '.repeat(1000))]);
 
     expect(chunks.length).toBeGreaterThan(1);
-    for (const chunk of chunks) {
-      expect(chunk.content.startsWith('| Plan | Price | Window |\n|---|---|---|\n')).toBe(true);
-    }
-    for (const row of rows) expect(chunks.some((c) => c.content.includes(row))).toBe(true);
-  });
-
-  it('cuts a very long line between words and gives nothing for empty text', () => {
-    const chunks = chunkPages([page('word '.repeat(1000))]);
-
     expect(chunks.every((c) => c.content.length <= 1500)).toBe(true);
-    expect(chunkPages([page('  \n ')])).toEqual([]);
+    expect(await chunkPages([page('  \n ')])).toEqual([]);
   });
 });

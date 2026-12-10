@@ -105,10 +105,10 @@ Limits: 10 login or register tries per 15 minutes per IP, 20 questions per minut
 **Upload.** The file type is checked by looking inside the file. The file is saved (local folder or
 S3) and a background job is queued. The worker runs inside the API process.
 
-**Processing.** Read the text, cut it into chunks of about 1500 characters (never across pages,
-lines are kept whole where possible), turn each chunk into an embedding, and write a short summary. Only
-then does the new version become the active one, in one database transaction. If anything fails,
-the version is marked `failed` and the old version stays active.
+**Processing.** Read the text, cut it into chunks of up to 1500 characters with LangChain's
+`RecursiveCharacterTextSplitter` (never across pages), turn each chunk into an embedding, and
+write a short summary. Only then does the new version become the active one, in one database
+transaction. If anything fails, the version is marked `failed` and the old version stays active.
 
 **Answering.**
 
@@ -150,6 +150,8 @@ the version is marked `failed` and the old version stays active.
 - **unpdf to read PDFs.** Small and needs no Java. In tables, an empty cell disappears, so the
   values after it can look like they belong to the wrong column. `opendataloader-pdf` handled this
   in a test, but needs Java in the image.
+- **A ready-made text splitter.** Little code to maintain. A long table that gets split does not
+  repeat its heading row in the next chunk.
 - **Document versions.** Old versions are kept, so old answers still show their real source.
   Storage grows with every upload.
 - **One chat history per user.** No separate conversations.

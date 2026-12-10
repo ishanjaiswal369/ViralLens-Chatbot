@@ -21,7 +21,7 @@ export async function processVersion(versionId: string) {
 
   try {
     const file = await storage.read(version.storage_path);
-    const chunks = chunkPages(await extractPages(file, version.mime_type));
+    const chunks = await chunkPages(await extractPages(file, version.mime_type));
     if (chunks.length === 0) {
       throw new AppError(422, 'No text found in this file (is it a scanned image?)');
     }
