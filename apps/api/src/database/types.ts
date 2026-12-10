@@ -54,7 +54,7 @@ export interface MessagesTable {
   created_at: Generated<Date>;
 }
 
-export interface MessageCitationsTable {
+export interface MessageSourcesTable {
   message_id: string;
   chunk_id: string;
   number: number;
@@ -66,5 +66,5 @@ export interface Database {
   document_versions: DocumentVersionsTable;
   chunks: ChunksTable;
   messages: MessagesTable;
-  message_citations: MessageCitationsTable;
+  message_sources: MessageSourcesTable;
 }

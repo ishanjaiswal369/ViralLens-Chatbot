@@ -94,9 +94,9 @@ export async function up(db: Kysely<any>): Promise<void> {
     .addColumn('created_at', 'timestamptz', (col) => col.notNull().defaultTo(sql`now()`))
     .execute();
 
-  // which chunks an answer was based on
+  // which chunks (sources) an answer was based on
   await db.schema
-    .createTable('message_citations')
+    .createTable('message_sources')
     .addColumn('message_id', 'uuid', (col) =>
       col.notNull().references('messages.id').onDelete('cascade'),
     )
@@ -111,7 +111,7 @@ export async function up(db: Kysely<any>): Promise<void> {
 export async function down(db: Kysely<any>): Promise<void> {
   await db.schema.alterTable('documents').dropConstraint('documents_active_version_fk').execute();
 
-  await db.schema.dropTable('message_citations').execute();
+  await db.schema.dropTable('message_sources').execute();
   await db.schema.dropTable('messages').execute();
   await db.schema.dropTable('chunks').execute();
   await db.schema.dropTable('document_versions').execute();
