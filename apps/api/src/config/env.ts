@@ -6,7 +6,11 @@ const envSchema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   DATABASE_URL: z.url(),
   REDIS_URL: z.url(),
-  JWT_SECRET: z.string().min(32),
+  JWT_SECRET: z
+    .string()
+    .min(32)
+    // the example value is public: anyone could create logins with it
+    .refine((value) => !value.startsWith('change-me'), 'write your own random JWT_SECRET'),
   STORAGE_DIR: z.string().default('storage'),
   MAX_UPLOAD_MB: z.coerce.number().positive().default(10),
   STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),

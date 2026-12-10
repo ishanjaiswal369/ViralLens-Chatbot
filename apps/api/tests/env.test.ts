@@ -12,6 +12,11 @@ describe('loadEnv', () => {
     expect(loadEnv(valid)).toMatchObject({ PORT: 3001, NODE_ENV: 'development' });
   });
 
+  it('refuses the example secret', () => {
+    const example = 'change-me-to-a-long-random-text-of-32-chars-or-more';
+    expect(() => loadEnv({ ...valid, JWT_SECRET: example })).toThrow(/JWT_SECRET/);
+  });
+
   it('needs a bucket name for s3', () => {
     expect(() => loadEnv({ ...valid, STORAGE_DRIVER: 's3' })).toThrow(/S3_BUCKET/);
   });

@@ -6,7 +6,7 @@ import * as chatController from '../http/controllers/chatController.js';
 import * as documentController from '../http/controllers/documentController.js';
 import * as healthController from '../http/controllers/healthController.js';
 import { auth } from '../http/middleware/auth.js';
-import { authRateLimit } from '../http/middleware/authRateLimit.js';
+import { authRateLimit, chatRateLimit } from '../http/middleware/rateLimits.js';
 import { uploadFile } from '../http/middleware/upload.js';
 
 export function createRoutes() {
@@ -27,7 +27,7 @@ export function createRoutes() {
   routes.delete('/documents/:id', auth, documentController.destroy);
   routes.post('/documents/:id/versions', auth, upload, documentController.storeVersion);
 
-  routes.post('/chat', auth, chatController.store);
+  routes.post('/chat', auth, chatRateLimit(), chatController.store);
   routes.get('/messages', auth, chatController.index);
 
   return routes;

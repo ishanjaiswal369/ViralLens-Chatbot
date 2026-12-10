@@ -33,6 +33,7 @@ export async function create(userId: string, id: string, title: string, version:
   });
 }
 
+// no userId here: the caller must first check that the document belongs to the user
 export async function addVersion(documentId: string, version: NewVersion) {
   await DocumentVersion.query().insert({ ...version, document_id: documentId });
 }
@@ -42,6 +43,7 @@ export async function remove(userId: string, id: string) {
   await Document.query().delete().where({ id, user_id: userId });
 }
 
+// internal use only, with an id we just created
 export async function markVersionFailed(versionId: string, error: string) {
   await DocumentVersion.query().findById(versionId).patch({ status: 'failed', error });
 }

@@ -220,3 +220,15 @@ it('needs login and a question', async () => {
   expect((await request(app).get('/messages')).status).toBe(401);
   expect((await alice.agent.post('/chat').send({ question: '  ' })).status).toBe(400);
 });
+
+it('limits how many questions one user can send', async () => {
+  app = createApp(); // a fresh login limit, earlier tests used it up
+  const alice = await newUser();
+  const bob = await newUser();
+  const send = (user: typeof alice) => user.agent.post('/chat').send({ question: '' });
+
+  for (let i = 0; i < 20; i++) expect((await send(alice)).status).toBe(400);
+
+  expect((await send(alice)).status).toBe(429);
+  expect((await send(bob)).status).toBe(400); // each user has their own count
+});
