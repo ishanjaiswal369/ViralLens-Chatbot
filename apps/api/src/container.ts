@@ -8,6 +8,8 @@ import { Env } from './config/env.js';
 import { createLogger } from './config/logger.js';
 import { createRedis } from './config/redis.js';
 import { createDb } from './database/db.js';
+import { UserRepository } from './repositories/userRepository.js';
+import { AuthService } from './services/authService.js';
 import { HealthService } from './services/healthService.js';
 
 export interface Cradle {
@@ -16,6 +18,8 @@ export interface Cradle {
   db: Knex;
   redis: Redis;
   healthService: HealthService;
+  authService: AuthService;
+  userRepository: UserRepository;
 }
 
 export function createAppContainer(env: Env) {
@@ -25,10 +29,13 @@ export function createAppContainer(env: Env) {
     env: asValue(env),
     // singleton = created once and shared
     logger: asFunction(() => createLogger(env.LOG_LEVEL)).singleton(),
-    db: asFunction(() => createDb(env.DATABASE_URL)).singleton(),
+    // created right away, because the models need the connection
+    db: asValue(createDb(env.DATABASE_URL)),
     redis: asFunction(({ logger }: Cradle) => createRedis(env.REDIS_URL, logger)).singleton(),
     // scoped = created once per request
     healthService: asClass(HealthService).scoped(),
+    authService: asClass(AuthService).scoped(),
+    userRepository: asClass(UserRepository).scoped(),
   });
 
   return container;

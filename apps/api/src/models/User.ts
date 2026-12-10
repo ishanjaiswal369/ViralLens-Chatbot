@@ -1,4 +1,4 @@
-import { Model } from 'objection';
+import { Model, Pojo } from 'objection';
 import { Document } from './Document.js';
 import { Message } from './Message.js';
 
@@ -13,6 +13,13 @@ export class User extends Model {
   // relationships
   declare documents?: Document[];
   declare messages?: Message[];
+
+  // never send the password hash in a response (like Laravel's $hidden)
+  $formatJson(json: Pojo) {
+    const result = super.$formatJson(json);
+    delete result.password_hash;
+    return result;
+  }
 
   static relationMappings = () => ({
     documents: {

@@ -4,6 +4,7 @@ import { loadEnv } from '../src/config/env.js';
 const valid = {
   DATABASE_URL: 'postgres://app:app@localhost:5432/app',
   REDIS_URL: 'redis://localhost:6379',
+  JWT_SECRET: 'test-secret-that-is-at-least-32-characters',
 };
 
 describe('loadEnv', () => {

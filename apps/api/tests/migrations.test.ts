@@ -1,28 +1,22 @@
+import { Knex } from 'knex';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { createDb } from '../src/database/db.js';
-import { migrationConfig } from '../src/database/migrator.js';
 import { Document } from '../src/models/Document.js';
 import { DocumentVersion } from '../src/models/DocumentVersion.js';
 import { User } from '../src/models/User.js';
+import { createTestDb } from './testDb.js';
 
-// Tests use their own empty database, so your real data is never touched.
-const testUrl = new URL(process.env.DATABASE_URL!);
-testUrl.pathname = '/app_test';
-
-const mainDb = createDb(process.env.DATABASE_URL!);
-// created last, so the models use the test database
-const db = createDb(testUrl.toString());
+let testDb: Awaited<ReturnType<typeof createTestDb>>;
+let db: Knex;
 
 beforeAll(async () => {
-  await mainDb.raw('DROP DATABASE IF EXISTS app_test WITH (FORCE)');
-  await mainDb.raw('CREATE DATABASE app_test');
-  await db.migrate.latest(migrationConfig);
+  testDb = await createTestDb('test_migrations');
+  db = createDb(testDb.url);
 });
 
 afterAll(async () => {
   await db.destroy();
-  await mainDb.raw('DROP DATABASE app_test WITH (FORCE)');
-  await mainDb.destroy();
+  await testDb.drop();
 });
 
 it('loads relationships and deletes versions with their document', async () => {
