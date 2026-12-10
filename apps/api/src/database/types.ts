@@ -5,10 +5,8 @@ import { Generated } from 'kysely';
 
 export interface UsersTable {
   id: Generated<string>;
-  name: string;
   email: string;
   password_hash: string;
-  created_at: Generated<Date>;
 }
 
 export interface DocumentsTable {
@@ -22,11 +20,8 @@ export interface DocumentsTable {
 export interface DocumentVersionsTable {
   id: Generated<string>;
   document_id: string;
-  user_id: string;
   version_no: number;
-  file_name: string;
   mime_type: string;
-  file_size: number;
   sha256: string;
   storage_path: string;
   status: Generated<'pending' | 'processing' | 'ready' | 'failed'>;
@@ -38,8 +33,6 @@ export interface DocumentVersionsTable {
 export interface ChunksTable {
   id: Generated<string>;
   version_id: string;
-  user_id: string;
-  chunk_index: number;
   page_number: number | null;
   content: string;
   embedding: string; // looks like "[0.1,0.2,...]"

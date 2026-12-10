@@ -9,10 +9,8 @@ export async function up(db: Kysely<any>): Promise<void> {
   await db.schema
     .createTable('users')
     .addColumn('id', 'uuid', (col) => col.primaryKey().defaultTo(sql`gen_random_uuid()`))
-    .addColumn('name', 'text', (col) => col.notNull())
     .addColumn('email', 'text', (col) => col.notNull().unique())
     .addColumn('password_hash', 'text', (col) => col.notNull())
-    .addColumn('created_at', 'timestamptz', (col) => col.notNull().defaultTo(sql`now()`))
     .execute();
 
   await db.schema
@@ -32,11 +30,8 @@ export async function up(db: Kysely<any>): Promise<void> {
     .addColumn('document_id', 'uuid', (col) =>
       col.notNull().references('documents.id').onDelete('cascade'),
     )
-    .addColumn('user_id', 'uuid', (col) => col.notNull().references('users.id').onDelete('cascade'))
     .addColumn('version_no', 'integer', (col) => col.notNull())
-    .addColumn('file_name', 'text', (col) => col.notNull())
     .addColumn('mime_type', 'text', (col) => col.notNull())
-    .addColumn('file_size', 'integer', (col) => col.notNull())
     .addColumn('sha256', 'text', (col) => col.notNull())
     .addColumn('storage_path', 'text', (col) => col.notNull())
     // pending, processing, ready or failed
@@ -65,8 +60,6 @@ export async function up(db: Kysely<any>): Promise<void> {
     .addColumn('version_id', 'uuid', (col) =>
       col.notNull().references('document_versions.id').onDelete('cascade'),
     )
-    .addColumn('user_id', 'uuid', (col) => col.notNull().references('users.id').onDelete('cascade'))
-    .addColumn('chunk_index', 'integer', (col) => col.notNull())
     .addColumn('page_number', 'integer')
     .addColumn('content', 'text', (col) => col.notNull())
     // 768 = size of the bge-base-en-v1.5 embedding

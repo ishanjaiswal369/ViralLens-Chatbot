@@ -26,7 +26,7 @@ afterAll(async () => {
 it('deleting a document also deletes its versions', async () => {
   const user = await db
     .insertInto('users')
-    .values({ name: 'Test', email: 'test@example.test', password_hash: 'x' })
+    .values({ email: 'test@example.test', password_hash: 'x' })
     .returning('id')
     .executeTakeFirstOrThrow();
 
@@ -40,11 +40,8 @@ it('deleting a document also deletes its versions', async () => {
     .insertInto('document_versions')
     .values({
       document_id: document.id,
-      user_id: user.id,
       version_no: 1,
-      file_name: 'policy.pdf',
       mime_type: 'application/pdf',
-      file_size: 100,
       sha256: 'abc',
       storage_path: 'policy.pdf',
       error: null,
