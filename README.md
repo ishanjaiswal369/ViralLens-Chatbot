@@ -144,7 +144,9 @@ answered from the model's memory:
 3. If nothing scores high enough, answer "I could not find this in your documents." without
    calling the language model.
 4. Otherwise send the best 5 chunks and the question to the language model, and stream the answer.
-5. Keep only citation numbers that point to a real source, and save the answer.
+5. Keep only citation numbers that point to a real source. If passages were found but the answer
+   cites none, the model probably used its own memory, so the answer is replaced with "I could not
+   find this in your documents." Then save the answer.
 
 **Where things are** (`apps/api/src`):
 

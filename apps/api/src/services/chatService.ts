@@ -83,8 +83,11 @@ export async function ask(userId: string, question: string, onText: (text: strin
 
   const allNumbers = found.map((_chunk, i) => i + 1);
   const { text, numbers } = cleanCitations(answer, allNumbers);
-  const content = text || NO_ANSWER;
-  const sources = numbers.map((number) => ({ ...found[number - 1]!, number }));
+  // An answer from the documents must cite them. If passages were found but the answer cites
+  // none, the model probably used its own memory: do not show it.
+  const content = text && !(found.length > 0 && numbers.length === 0) ? text : NO_ANSWER;
+  const sources =
+    content === NO_ANSWER ? [] : numbers.map((number) => ({ ...found[number - 1]!, number }));
   const id = await saveAnswer(userId, content, sources);
 
   return { id, content, sources };

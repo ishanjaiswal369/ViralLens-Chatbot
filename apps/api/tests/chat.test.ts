@@ -291,3 +291,15 @@ it('still sends real questions to the documents', async () => {
   // a general knowledge question is not small talk: it still says "not found"
   expect((await chat(alice.agent, 'What is the capital of France?')).done.content).toBe(NO_ANSWER);
 });
+
+it('does not show an answer that cites no source, when passages were found', async () => {
+  const alice = await newUser();
+  await newDocument(alice.id, 'Refunds within 7 days.');
+  modelSays('Refunds are always possible, I am sure of it'); // no [1]: it came from memory
+
+  const { done } = await chat(alice.agent, 'Tell me about refunds');
+
+  expect(done).toMatchObject({ content: NO_ANSWER, sources: [] });
+  const { messages } = (await alice.agent.get('/messages')).body;
+  expect(messages.at(-1).content).toBe(NO_ANSWER);
+});
