@@ -1,0 +1,7 @@
+# Sends https://API_DOMAIN to the API container.
+{$API_DOMAIN} {
+	reverse_proxy api:3001 {
+		# send answer pieces at once, so the chat streams
+		flush_interval -1
+	}
+}
