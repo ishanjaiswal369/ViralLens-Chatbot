@@ -111,7 +111,10 @@ S3) and a background job is queued. The worker runs inside the API process.
 write a short summary. Only then does the new version become the active one, in one database
 transaction. If anything fails, the version is marked `failed` and the old version stays active.
 
-**Answering.**
+**Answering.** A few exact phrases ("hello", "who are you", "what can you do", "thanks") get a
+fixed reply with no search and no model. "Summarize ..." is answered with the summary saved at
+upload. Every other question goes through these steps, so general knowledge questions are not
+answered from the model's memory:
 
 1. Search the chunks of your active versions twice: by meaning (pgvector) and by keywords
    (Postgres full-text search).

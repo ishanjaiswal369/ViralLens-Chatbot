@@ -15,16 +15,57 @@ If the sources do not contain the answer, reply exactly: ${NO_ANSWER}`;
 
 type Source = FoundChunk & { number: number };
 
+// Greetings and "who are you" are not questions about the documents, so searching
+// the documents for them only gives "not found". These few exact phrases get a fixed
+// reply. Everything else (even a general question like "capital of France") still
+// goes to the documents, because every answer must come from them.
+const SMALL_TALK: { pattern: RegExp; reply: string }[] = [
+  {
+    pattern: /^(hi+|hello+|hey+|namaste|good (morning|afternoon|evening))$/,
+    reply: 'Hello! Ask me anything about your uploaded documents.',
+  },
+  {
+    pattern: /^(who|what) (are|r) (you|u)$|^(what is|what's|whats) your name$|^who is this$/,
+    reply:
+      'I am an assistant that answers questions using only the documents you uploaded. ' +
+      'Every answer shows the passage it came from.',
+  },
+  {
+    pattern: /^(what can you do|what do you do|how do you work|how can you help( me)?|help)$/,
+    reply:
+      'Upload a document (PDF, DOCX, TXT or MD), then ask me a question about it. ' +
+      'I answer from your documents and show the source. If the answer is not there, I will say so.',
+  },
+  {
+    pattern: /^(thanks|thank you|thx|ok|okay|great|cool|nice)$/,
+    reply: 'You are welcome! Ask me anything else about your documents.',
+  },
+];
+
+function smallTalkReply(question: string) {
+  // lower case, and no punctuation or extra spaces at the ends
+  const text = question
+    .toLowerCase()
+    .replace(/[^a-z' ]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return SMALL_TALK.find((item) => item.pattern.test(text))?.reply;
+}
+
 // onText is called with every new piece of the answer
 export async function ask(userId: string, question: string, onText: (text: string) => void) {
   await Message.query().insert({ user_id: userId, role: 'user', content: question });
 
   let answer = '';
   let found: FoundChunk[] = [];
+  const smallTalk = smallTalkReply(question);
   const asksSummary = /summar|overview|tl;?dr/i.test(question);
-  const summaries = asksSummary ? await savedSummaries(userId, question) : '';
+  const summaries = !smallTalk && asksSummary ? await savedSummaries(userId, question) : '';
 
-  if (summaries) {
+  if (smallTalk) {
+    answer = smallTalk; // "hello" or "who are you": no search, no model
+    onText(answer);
+  } else if (summaries) {
     answer = summaries; // "summarize ..." is answered with the summary made at upload
     onText(answer);
   } else {

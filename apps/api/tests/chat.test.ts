@@ -265,3 +265,29 @@ it('says it does not know when asked to summarize but nothing is summarized', as
 
   expect(done.content).toBe(NO_ANSWER);
 });
+
+it('answers greetings and "who are you" with a fixed reply, without searching or the model', async () => {
+  const alice = await newUser(); // no documents at all
+
+  for (const text of ['Who are you?', 'hello!', 'What can you do?', 'thanks']) {
+    const { done } = await chat(alice.agent, text);
+    expect(done.content).not.toBe(NO_ANSWER);
+    expect(done.sources).toEqual([]);
+  }
+  const { done } = await chat(alice.agent, 'Who are you?');
+  expect(done.content).toContain('documents you uploaded');
+  expect(streamLLM).not.toHaveBeenCalled();
+});
+
+it('still sends real questions to the documents', async () => {
+  const alice = await newUser();
+  await newDocument(alice.id, 'Refunds within 7 days.');
+
+  // looks a little like small talk, but it is a question about the documents
+  const { done } = await chat(alice.agent, 'What are you saying about refunds?');
+
+  expect(done.sources.length).toBe(1);
+  expect(streamLLM).toHaveBeenCalled();
+  // a general knowledge question is not small talk: it still says "not found"
+  expect((await chat(alice.agent, 'What is the capital of France?')).done.content).toBe(NO_ANSWER);
+});
