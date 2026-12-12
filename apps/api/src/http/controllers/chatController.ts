@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
+import { AppError } from '../errors.js';
 import * as chatService from '../../services/chatService.js';
 
 const chatRequest = z.object({ question: z.string().trim().min(1).max(1000) });
@@ -20,7 +21,9 @@ export async function store(req: Request, res: Response) {
   } catch (error) {
     // the response has already started, so the error is sent as an event
     req.log.error({ err: error }, 'Chat failed');
-    send('error', { error: 'Could not answer, please try again' });
+    const message =
+      error instanceof AppError ? error.message : 'Could not answer, please try again';
+    send('error', { error: message });
   }
   res.end();
 }

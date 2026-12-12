@@ -9,21 +9,21 @@ Stack: Express 5, TypeScript, PostgreSQL with pgvector, Redis with BullMQ, Objec
 
 You need Docker. For development you also need Node 22 or newer and pnpm 9.
 
-### 1. Settings
+### 1. One setting
+
+Make a `.env` file that holds your Groq key (get one at [console.groq.com](https://console.groq.com)).
+It is needed for answers and summaries:
 
 ```bash
-cp .env.example .env
+echo "GROQ_API_KEY=your-key" > .env
 ```
 
-Open `.env` and set:
+That is all. Never commit `.env`. Other settings are in `.env.example`. If `JWT_SECRET` is empty,
+the app makes a random one at every start (everyone is logged out after a restart). In production
+it is required: use a long random text, for example
+`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
 
-- `JWT_SECRET`: a long random text. The app will not start with the example value. To make one:
-  `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
-- `GROQ_API_KEY`: from [console.groq.com](https://console.groq.com). Needed for answers and summaries.
-
-Never commit `.env`.
-
-### 2a. Run everything in Docker
+### 2a. Run everything in Docker (one command)
 
 ```bash
 docker compose up -d --build --wait
@@ -98,7 +98,8 @@ Files: PDF, DOCX, TXT and MD, up to `MAX_UPLOAD_MB` (10).
   because wrong citation numbers are removed from it
 - `error`: `{ "error": "..." }`
 
-Limits: 10 login or register tries per 15 minutes per IP, 20 questions per minute per user.
+Limits: 10 login or register tries per 15 minutes per IP, 20 questions per minute and 30 uploads
+per hour for each user.
 
 ## How it works
 
@@ -178,10 +179,11 @@ transaction. If anything fails, the version is marked `failed` and the old versi
    prompt can guarantee that a model ignores it.
 4. **Data leaves your server.** With Groq, your questions and document text are sent to Groq. Use
    `LLM_PROVIDER=ollama` to avoid this.
-5. **Deleting a document** removes its sources, but old answers in the chat history still contain
-   what they said about it.
-6. **One process does everything.** A very large or broken file can slow down all users. There is
-   no limit on how much one user can upload.
+5. **Deleting a document** also deletes the chat answers that used it, and the questions they
+   answered. The question is found as "the user message just before the answer", which can be wrong
+   if one user sends two questions at the very same moment.
+6. **One process does everything.** A very large or broken file can slow down all users. Uploads
+   are limited to 30 an hour per user, but there is no limit on the total size of one user's files.
 7. **Before going public:** use HTTPS and `NODE_ENV=production`, change the database password, and
    configure Express `trust proxy` if there is a proxy (otherwise the login limit sees one IP for
    everyone). Logging out does not cancel a copied login token.

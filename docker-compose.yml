@@ -35,8 +35,10 @@ services:
     # create or update the tables, then start the server
     command: sh -c "node dist/database/migrate.js && node dist/server.js"
     init: true
-    # all your settings come from .env ...
-    env_file: .env
+    # your settings come from the .env file (it is optional) ...
+    env_file:
+      - path: .env
+        required: false
     # ... and these are different inside Docker
     environment:
       # "production" makes the login cookie https only

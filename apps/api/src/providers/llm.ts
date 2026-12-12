@@ -2,6 +2,7 @@
 // Ollama (on your machine). Both work with the "openai" library.
 import OpenAI from 'openai';
 import { env } from '../config/env.js';
+import { AppError } from '../http/errors.js';
 
 function connect() {
   if (env.LLM_PROVIDER === 'ollama') {
@@ -9,7 +10,7 @@ function connect() {
     return { client, model: env.OLLAMA_MODEL };
   }
 
-  if (!env.GROQ_API_KEY) throw new Error('GROQ_API_KEY is not set');
+  if (!env.GROQ_API_KEY) throw new AppError(503, 'Chat is not set up: add GROQ_API_KEY to .env');
   const client = new OpenAI({
     baseURL: 'https://api.groq.com/openai/v1',
     apiKey: env.GROQ_API_KEY,

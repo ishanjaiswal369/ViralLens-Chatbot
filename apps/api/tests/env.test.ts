@@ -17,6 +17,13 @@ describe('loadEnv', () => {
     expect(() => loadEnv({ ...valid, JWT_SECRET: example })).toThrow(/JWT_SECRET/);
   });
 
+  it('makes a random secret when it is empty, except in production', () => {
+    const withoutSecret = { ...valid, JWT_SECRET: undefined };
+
+    expect(loadEnv(withoutSecret).JWT_SECRET).toHaveLength(64);
+    expect(() => loadEnv({ ...withoutSecret, NODE_ENV: 'production' })).toThrow(/JWT_SECRET/);
+  });
+
   it('needs a bucket name for s3', () => {
     expect(() => loadEnv({ ...valid, STORAGE_DRIVER: 's3' })).toThrow(/S3_BUCKET/);
   });

@@ -9,3 +9,7 @@ createApp().listen(env.PORT, () => {
 });
 
 startDocumentWorker();
+
+if (env.LLM_PROVIDER === 'groq' && !env.GROQ_API_KEY) {
+  logger.warn('GROQ_API_KEY is not set: answers and summaries will not work');
+}
