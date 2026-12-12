@@ -190,3 +190,18 @@ describe("another user's documents", () => {
     expect((await alice.get('/documents/abc')).status).toBe(404);
   });
 });
+
+describe('upload limit', () => {
+  it('stops one user after 30 uploads an hour, without affecting others', async () => {
+    const newUser = request.agent(app);
+    await newUser
+      .post('/auth/register')
+      .send({ email: 'busy@example.test', password: 'password-123' });
+    const send = (agent: typeof alice) => agent.post('/documents'); // no file: counted anyway
+
+    for (let i = 0; i < 30; i++) expect((await send(newUser)).status).toBe(400);
+
+    expect((await send(newUser)).status).toBe(429);
+    expect((await send(bob)).status).toBe(400);
+  });
+});
