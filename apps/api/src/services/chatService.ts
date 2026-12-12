@@ -18,16 +18,25 @@ type Source = FoundChunk & { number: number };
 // onText is called with every new piece of the answer
 export async function ask(userId: string, question: string, onText: (text: string) => void) {
   await Message.query().insert({ user_id: userId, role: 'user', content: question });
-  const found = await search(userId, question);
 
   let answer = '';
-  if (found.length === 0) {
-    answer = NO_ANSWER; // nothing relevant: do not even ask the model
+  let found: FoundChunk[] = [];
+  const asksSummary = /summar|overview|tl;?dr/i.test(question);
+  const summaries = asksSummary ? await savedSummaries(userId, question) : '';
+
+  if (summaries) {
+    answer = summaries; // "summarize ..." is answered with the summary made at upload
     onText(answer);
   } else {
-    for await (const text of streamLLM(INSTRUCTIONS, buildPrompt(question, found))) {
-      answer += text;
-      onText(text);
+    found = await search(userId, question);
+    if (found.length === 0) {
+      answer = NO_ANSWER; // nothing relevant: do not even ask the model
+      onText(answer);
+    } else {
+      for await (const text of streamLLM(INSTRUCTIONS, buildPrompt(question, found))) {
+        answer += text;
+        onText(text);
+      }
     }
   }
 
@@ -78,6 +87,26 @@ function cleanCitations(answer: string, allowed: number[]) {
     });
 
   return { text: text.trim(), numbers: [...used].sort((a, b) => a - b) };
+}
+
+// The summaries made when the files were uploaded. If the question names a document
+// (like "summarize policy"), only that one. Otherwise the 5 newest documents.
+async function savedSummaries(userId: string, question: string) {
+  const documents = await db('documents')
+    .join('document_versions', 'document_versions.id', 'documents.active_version_id')
+    .where('documents.user_id', userId)
+    .whereNotNull('document_versions.summary')
+    .orderBy('documents.created_at', 'desc')
+    .select<{ title: string; summary: string }[]>('documents.title', 'document_versions.summary');
+
+  const named = documents.filter((document) => {
+    const name = document.title.replace(/\.[^.]+$/, '').toLowerCase(); // "policy.pdf" -> "policy"
+    return name.length >= 3 && question.toLowerCase().includes(name);
+  });
+  return (named.length > 0 ? named : documents)
+    .slice(0, 5)
+    .map((document) => `Summary of ${document.title}:\n${document.summary}`)
+    .join('\n\n');
 }
 
 // saves the answer and its sources together, or nothing at all

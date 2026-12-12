@@ -162,7 +162,8 @@ transaction. If anything fails, the version is marked `failed` and the old versi
 - Frontend (comes later)
 - Follow-up questions: each question is answered on its own, earlier messages are not sent to the
   model
-- Summaries or comparisons over a whole document through chat (the summary is in `GET /documents`)
+- Comparing documents, or counting and adding up across a whole document
+- Summaries of a whole long document: the summary is made from its first 12,000 characters
 - OCR: scanned PDFs without text are marked `failed`
 - Clearing the chat history
 - Password reset and email verification

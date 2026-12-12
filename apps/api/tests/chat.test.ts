@@ -233,3 +233,35 @@ it('limits how many questions one user can send', async () => {
   expect((await send(alice)).status).toBe(429);
   expect((await send(bob)).status).toBe(400); // each user has their own count
 });
+
+it('answers "summarize" questions with the summary saved at upload, without the model', async () => {
+  const alice = await newUser();
+  const policy = await newDocument(alice.id, 'Refunds within 7 days.');
+  const parking = await newDocument(alice.id, 'Parking is free.');
+  await Document.query().findById(parking.id).patch({ title: 'parking.txt' });
+  for (const [document, summary] of [
+    [policy, 'About refunds.'],
+    [parking, 'About parking.'],
+  ] as const) {
+    const { active_version_id } = (await Document.query().findById(document.id))!;
+    await DocumentVersion.query().findById(active_version_id!).patch({ summary });
+  }
+
+  const all = await chat(alice.agent, 'Please summarize my documents');
+  const one = await chat(alice.agent, 'Give me a summary of parking');
+
+  expect(all.done.content).toContain('Summary of policy.txt:\nAbout refunds.');
+  expect(all.done.content).toContain('Summary of parking.txt:\nAbout parking.');
+  expect(one.done.content).toBe('Summary of parking.txt:\nAbout parking.');
+  expect(one.done.sources).toEqual([]);
+  expect(streamLLM).not.toHaveBeenCalled();
+});
+
+it('says it does not know when asked to summarize but nothing is summarized', async () => {
+  const alice = await newUser();
+  await newDocument(alice.id, 'Refunds within 7 days.');
+
+  const { done } = await chat(alice.agent, 'Summarize everything');
+
+  expect(done.content).toBe(NO_ANSWER);
+});
