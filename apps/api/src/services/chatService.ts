@@ -44,14 +44,13 @@ export async function history(userId: string) {
   const messages = await Message.query().where('user_id', userId).orderBy('created_at');
   const sources = await userSources(userId);
 
-  return messages.map(({ id, role, content, created_at }) => {
-    const own = sources.filter((source) => source.messageId === id);
-    // if a document was deleted, its [n] marks are removed from old answers too
-    const numbers = own.map((source) => source.number);
-    if (role === 'assistant') content = cleanCitations(content, numbers).text;
-
-    return { id, role, content, created_at, sources: own };
-  });
+  return messages.map(({ id, role, content, created_at }) => ({
+    id,
+    role,
+    content,
+    created_at,
+    sources: sources.filter((source) => source.messageId === id),
+  }));
 }
 
 function buildPrompt(question: string, sources: FoundChunk[]) {

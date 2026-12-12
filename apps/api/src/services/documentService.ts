@@ -4,11 +4,15 @@ import { isUtf8 } from 'node:buffer';
 import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { fileTypeFromBuffer } from 'file-type';
+import { Knex } from 'knex';
 import { UniqueViolationError } from 'objection';
 import { AppError } from '../http/errors.js';
 import { addDocumentJob } from '../jobs/documents.js';
+import { Chunk } from '../models/Chunk.js';
 import { Document } from '../models/Document.js';
 import { DocumentVersion } from '../models/DocumentVersion.js';
+import { Message } from '../models/Message.js';
+import { MessageSource } from '../models/MessageSource.js';
 import { storage } from '../providers/storage.js';
 
 function userDocuments(userId: string) {
@@ -80,9 +84,36 @@ export async function uploadNewVersion(
 
 export async function remove(userId: string, documentId: string) {
   await get(userId, documentId); // 404 if it is not yours
-  // the database also deletes its versions, chunks and message sources
-  await Document.query().delete().where({ id: documentId, user_id: userId });
+  await Document.transaction(async (trx) => {
+    await deleteChatAbout(documentId, userId, trx);
+    // the database also deletes its versions, chunks and message sources
+    await Document.query(trx).delete().where({ id: documentId, user_id: userId });
+  });
   await storage.delete(`${userId}/${documentId}`);
+}
+
+// Answers that used this document are deleted too, with the questions they answered,
+// so nothing taken from the document stays in the chat history.
+async function deleteChatAbout(documentId: string, userId: string, trx: Knex.Transaction) {
+  const usedChunks = Chunk.query(trx)
+    .select('chunks.id')
+    .join('document_versions', 'document_versions.id', 'chunks.version_id')
+    .where('document_versions.document_id', documentId);
+  const answers = await Message.query(trx)
+    .where('user_id', userId)
+    .whereIn('id', MessageSource.query(trx).select('message_id').whereIn('chunk_id', usedChunks));
+
+  const ids = answers.map((answer) => answer.id);
+  for (const answer of answers) {
+    // the question is the user's message just before the answer
+    const question = await Message.query(trx)
+      .where({ user_id: userId, role: 'user' })
+      .where('created_at', '<', answer.created_at)
+      .orderBy('created_at', 'desc')
+      .first();
+    if (question) ids.push(question.id);
+  }
+  await Message.query(trx).delete().whereIn('id', ids);
 }
 
 // checks the file, writes it to storage and returns the new version's details

@@ -186,15 +186,18 @@ it('keeps file text inside its block and removes made up citations', async () =>
   expect(done.sources).toHaveLength(1);
 });
 
-it('removes citations from old answers when the document is deleted', async () => {
+it('deletes answers that used a deleted document, with their questions', async () => {
   const alice = await newUser();
   const document = await newDocument(alice.id, 'Refunds within 7 days.');
+  await newDocument(alice.id, 'Parking is free for staff.');
   await chat(alice.agent, 'Tell me about refunds');
+  modelSays('Not in the documents');
+  await chat(alice.agent, 'Which planet is biggest?'); // no sources: stays
 
   await alice.agent.delete(`/documents/${document.id}`);
 
   const { messages } = (await alice.agent.get('/messages')).body;
-  expect(messages[1]).toMatchObject({ content: 'Refunds are possible', sources: [] });
+  expect(messages.map((m: Message) => m.content)).toEqual(['Which planet is biggest?', NO_ANSWER]);
 });
 
 it('sends an error event when the model fails', async () => {
