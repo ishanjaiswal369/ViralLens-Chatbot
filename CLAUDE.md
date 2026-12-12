@@ -32,14 +32,15 @@ Read `README.md` first: it explains how to run it, how it works, the decisions a
 
 ## Commands
 
-| What                                    | Command                                                                                |
-| --------------------------------------- | -------------------------------------------------------------------------------------- |
-| Start databases                         | `docker compose up -d postgres redis`                                                  |
-| Run everything in Docker                | `docker compose up -d --build --wait`                                                  |
-| Tests (need Postgres and Redis running) | `pnpm --filter api test`                                                               |
-| Type check                              | `pnpm --filter api typecheck`                                                          |
-| Lint and format check                   | `pnpm lint` and `pnpm format:check`                                                    |
-| Server (https)                          | `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build --wait` |
+| What                                                          | Command                                                                                |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Start databases                                               | `docker compose up -d postgres redis`                                                  |
+| Run everything in Docker                                      | `docker compose up -d --build --wait`                                                  |
+| Tests (need Postgres and Redis running)                       | `pnpm --filter api test`                                                               |
+| Type check                                                    | `pnpm --filter api typecheck`                                                          |
+| Evals (real models, needs the app running and `GROQ_API_KEY`) | `pnpm --filter api eval`                                                               |
+| Lint and format check                                         | `pnpm lint` and `pnpm format:check`                                                    |
+| Server (https)                                                | `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build --wait` |
 
 Run the tests, type check, lint and format check before every commit.
 

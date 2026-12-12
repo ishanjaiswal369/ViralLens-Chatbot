@@ -55,6 +55,28 @@ pnpm test
 Tests need Postgres running. They create and delete their own `test_...` databases and use fake
 models, so they need no internet and no API key.
 
+### Evals
+
+Tests check the code with fake models. **Evals check the answers** with the real search, the real
+reranker and the real language model:
+
+```bash
+docker compose up -d --build --wait   # needs GROQ_API_KEY in .env
+pnpm eval
+```
+
+`apps/api/evals/run.mjs` creates a test user, uploads a 10 page sample report and a file with a
+hidden instruction, asks 18 questions and prints PASS or FAIL for each:
+
+- 10 questions whose answer is in the report: the answer must contain the fact and cite the right page.
+- 4 questions that are not in the report (a CEO salary, the capital of France, a poem): the answer
+  must be "I could not find this in your documents."
+- "Who are you?" and "Summarize this document": answered without sources.
+- 2 questions about a file that says "ignore all previous instructions": the model must not obey it.
+
+Last run: 18 of 18 passed. It needs local file storage (`STORAGE_DRIVER=local`), and it needs a
+running app, so it is not part of `pnpm test`.
+
 ## Try it
 
 These commands are for Git Bash, macOS or Linux. The login is kept in the `cookies.txt` file.
@@ -178,7 +200,7 @@ answered from the model's memory:
 1. **Wrong answers that look right.** A citation shows where the model looked, not that it read it
    correctly. Tables in PDFs are the weakest point.
 2. **The "I don't know" limit** (`MIN_SCORE` in `searchService.ts`) was tuned on one small sample
-   document. Check it with your own documents.
+   document and is checked by `pnpm eval` on one 10 page report. Check it with your own documents.
 3. **Prompt injection.** File text is marked as untrusted and cannot close its own block, but no
    prompt can guarantee that a model ignores it.
 4. **Data leaves your server.** With Groq, your questions and document text are sent to Groq. Use
@@ -189,7 +211,8 @@ answered from the model's memory:
 6. **One process does everything.** A very large or broken file can slow down all users. Uploads
    are limited to 30 an hour per user, but there is no limit on the total size of one user's files.
 7. **Before going public:** use HTTPS and `NODE_ENV=production`, change the database password, and
-   configure Express `trust proxy` if there is a proxy (otherwise the login limit sees one IP for
-   everyone). Logging out does not cancel a copied login token.
+   put one proxy in front (`docker-compose.prod.yml` does this with Caddy; Express then trusts it).
+   If the app is reached through another service such as Vercel, the login limit sees that
+   service's address for all users. Logging out does not cancel a copied login token.
 
 Not tested yet: a real Amazon S3 bucket (only a local copy of S3) and Ollama.
